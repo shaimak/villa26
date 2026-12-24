@@ -34,7 +34,9 @@ const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coars
 let gl; try { gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { $('msg').textContent = 'This browser cannot show 3D. Try Chrome or Safari on a newer device.'; throw e; }
 const phone = Math.min(screen.width, screen.height) < 600;
 gl.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); gl.toneMapping = THREE.NoToneMapping; document.body.prepend(gl.domElement); gl.domElement.setAttribute('aria-label', '3D view of NS Villa');
-const get = u => fetch(u).then(r => { if (!r.ok) throw Error(u); return r.json(); }), fail = e => { console.error(e); $('msg').textContent = 'A file did not load. Check the connection and reload the page.'; };
+const V = '?v=' + Date.parse(document.lastModified);                       // new version, new addresses: a browser never mixes old pictures with a new model
+const again = (f, n = 5) => f().catch(e => { if (n < 2) throw e; return new Promise(r => setTimeout(r, 400 * (6 - n) + Math.random() * 400)).then(() => again(f, n - 1)); });      // web servers drop a file now and then when many load at once
+const get = u => again(() => fetch(u + V).then(r => { if (!r.ok) throw Error(u); return r.json(); })), fail = e => { console.error(e); $('msg').textContent = 'A file did not load. Check the connection and reload the page.'; };
 const [ZONES, VIEWS] = await Promise.all([get('zones.json'), get('views.json')]).catch(e => { fail(e); throw e; });
 const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root); {              // hazy sky, the same above and below the horizon so the polished floor reflects it too
   const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), s = g.createLinearGradient(0, 0, 0, 256); [[0, '#a9c4e2'], [.3, '#bdd2e8'], [.5, '#dfe7ee'], [.7, '#bdd2e8'], [1, '#a9c4e2']].forEach(k => s.addColorStop(...k)); g.fillStyle = s; g.fillRect(0, 0, 4, 256);
@@ -61,11 +63,11 @@ function reflect(h) {
 // ---------- rooms load when you are near them: sharp pictures where you are, half-size ones next door
 const gltf = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), Z = {}, doors = [];
 const SHINE = { hard: .3, strip: .3, river: .25 }, TWO = /^(plant|thin|curtain|closed|glow|trees)/, BRIGHT = { led: 10, glow: 3, curtain: 2.2 };
-const tex = (zone, name, big) => img.loadAsync(`${zone}/${big ? '' : 'phone/'}${name}.webp`).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
+const tex = (zone, name, big) => again(() => img.loadAsync(`${zone}/${big ? '' : 'phone/'}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
 let busy = 0, done = 0; const tick = n => { if (n > 0) busy += n; else done -= n; if (busy === done) busy = done = 0; say(); };
 function load(zone) {
   if (Z[zone]) return Z[zone].ready; const z = Z[zone] = { big: false, pics: [], env: [], root: null };
-  tick(1); z.ready = Promise.all([gltf.loadAsync(zone + '/room.glb'), get(zone + '/doors.json')]).then(async ([g, dj]) => {
+  tick(1); z.ready = Promise.all([again(() => gltf.loadAsync(zone + '/room.glb' + V)), get(zone + '/doors.json')]).then(async ([g, dj]) => {
     z.root = g.scene; const jobs = []; g.scene.updateMatrixWorld(true);
     const meshes = []; g.scene.traverse(o => o.isMesh && meshes.push(o)); const texOf = {};
     for (const o of meshes) {
@@ -120,7 +122,7 @@ $('rooms').onclick = () => menu($('menu').hidden); addEventListener('keydown', e
 function say() { const n = busy && Math.round(done / busy * 100); $('msg').textContent = busy && !Z[here]?.root?.parent ? `Loading ${n}%` : pic ? innerWidth < innerHeight ? 'Realistic render. Turn the phone sideways to see it larger.' : 'Realistic render from the same spot. It is a still picture, so you cannot walk in it.' : HINT; }
 function show() {
   $('place').textContent = pic || at ? VIEWS[cur].name : nameHere(); document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-current', at && b.dataset.v === cur)); $('pic').setAttribute('aria-pressed', pic); $('pic').textContent = pic ? 'Back to 3D' : innerWidth < 700 ? 'Render' : 'Realistic render';
-  if (pic) { $('still').src = `stills/blender-${cur}.webp`; $('still').alt = 'Realistic render: ' + VIEWS[cur].name; } $('still').hidden = !pic; for (const k in sw) $(k).hidden = pic || here !== 'main'; say();
+  if (pic) { $('still').src = `stills/blender-${cur}.webp${V}`; $('still').alt = 'Realistic render: ' + VIEWS[cur].name; } $('still').hidden = !pic; for (const k in sw) $(k).hidden = pic || here !== 'main'; say();
 }
 function nameHere() { const f = me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0, r = HOUSE.rooms.find(r => r.f === f && me.x >= r.r[0] && me.x <= r.r[2] && me.y >= r.r[1] && me.y <= r.r[3]); return r ? ({ Living: 'Living room', Drawing: 'Drawing room', Puja: 'Prayer room' })[r.name] || r.name : here === 'outside' ? 'Outside' : me.x > 4900 && me.x < 7350 && me.y < 4650 ? 'Stairs' : ZONES[here]?.name || 'NS Villa'; }
 function apply() { const m = Z.main; if (m) { if (m.closed) m.closed.visible = sw.closed; } $('slides').textContent = (sw.slides ? 'Open' : 'Close') + ' partition'; $('closed').textContent = (sw.closed ? 'Open' : 'Close') + ' curtains'; for (const k in sw) $(k).setAttribute('aria-pressed', sw[k]); }
