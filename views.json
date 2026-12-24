@@ -1,0 +1,266 @@
+{
+ "back": {
+  "name": "Living room",
+  "zone": "main",
+  "floor": 0,
+  "at": [
+   12.7,
+   7.6,
+   0,
+   0.09
+  ]
+ },
+ "tv": {
+  "name": "Living room, TV wall",
+  "zone": "main",
+  "floor": 0,
+  "at": [
+   14.1,
+   1.25,
+   1.78,
+   0.1
+  ]
+ },
+ "drawing": {
+  "name": "Drawing room",
+  "zone": "main",
+  "floor": 0,
+  "at": [
+   8.75,
+   6.9,
+   -2.2,
+   -0.06
+  ]
+ },
+ "drawing2": {
+  "name": "Drawing room, door side",
+  "zone": "main",
+  "floor": 0,
+  "at": [
+   15.0,
+   8.9,
+   2.0,
+   -0.06
+  ]
+ },
+ "dining": {
+  "name": "Dining",
+  "zone": "main",
+  "floor": 0,
+  "at": [
+   7.7,
+   7.4,
+   1.72,
+   -0.06
+  ]
+ },
+ "puja": {
+  "name": "Prayer room",
+  "zone": "main",
+  "floor": 0,
+  "at": [
+   6.95,
+   9.2,
+   3.1416,
+   -0.08
+  ]
+ },
+ "puja2": {
+  "name": "Prayer room, dome",
+  "zone": "main",
+  "floor": 0,
+  "at": [
+   6.96,
+   10.55,
+   3.1416,
+   0.75
+  ]
+ },
+ "stairs": {
+  "name": "Stairs",
+  "zone": "main",
+  "floor": 0,
+  "at": [
+   3.0,
+   9.3,
+   -0.95,
+   0.02
+  ]
+ },
+ "parents": {
+  "name": "Parents' bedroom",
+  "zone": "parents",
+  "floor": 0,
+  "at": [
+   3.95,
+   2.1,
+   1.5708,
+   -0.1
+  ]
+ },
+ "parents2": {
+  "name": "Parents' bedroom, wardrobe",
+  "zone": "parents",
+  "floor": 0,
+  "at": [
+   0.7,
+   3.5,
+   -1.25,
+   -0.06
+  ]
+ },
+ "lounge": {
+  "name": "Family lounge",
+  "zone": "lounge",
+  "floor": 1,
+  "at": [
+   9.6,
+   6.6,
+   2.35,
+   -0.1
+  ]
+ },
+ "lounge2": {
+  "name": "Family lounge, photo wall",
+  "zone": "lounge",
+  "floor": 1,
+  "at": [
+   5.35,
+   6.0,
+   -2.45,
+   -0.08
+  ]
+ },
+ "master": {
+  "name": "Master bedroom",
+  "zone": "master",
+  "floor": 1,
+  "at": [
+   4.3,
+   3.4,
+   1.5708,
+   -0.1
+  ]
+ },
+ "master2": {
+  "name": "Master bedroom, desk wall",
+  "zone": "master",
+  "floor": 1,
+  "at": [
+   0.75,
+   5.2,
+   -1.05,
+   -0.08
+  ]
+ },
+ "child": {
+  "name": "Children's bedroom",
+  "zone": "child",
+  "floor": 1,
+  "at": [
+   15.3,
+   13.2,
+   1.5708,
+   -0.1
+  ]
+ },
+ "child2": {
+  "name": "Children's bedroom, desk",
+  "zone": "child",
+  "floor": 1,
+  "at": [
+   10.75,
+   15.6,
+   -0.75,
+   -0.08
+  ]
+ },
+ "fun": {
+  "name": "Entertainment",
+  "zone": "fun",
+  "floor": 2,
+  "at": [
+   7.6,
+   5.0,
+   3.1416,
+   -0.08
+  ]
+ },
+ "fun2": {
+  "name": "Entertainment, panel wall",
+  "zone": "fun",
+  "floor": 2,
+  "at": [
+   9.6,
+   12.9,
+   0.95,
+   -0.08
+  ]
+ },
+ "guest": {
+  "name": "Guest bedroom",
+  "zone": "guest",
+  "floor": 2,
+  "at": [
+   4.35,
+   2.6,
+   1.5708,
+   -0.1
+  ]
+ },
+ "guest2": {
+  "name": "Guest bedroom, desk wall",
+  "zone": "guest",
+  "floor": 2,
+  "at": [
+   0.7,
+   5.2,
+   -0.95,
+   -0.08
+  ]
+ },
+ "office": {
+  "name": "Office",
+  "zone": "office",
+  "floor": 2,
+  "at": [
+   2.5,
+   12.0,
+   3.1416,
+   -0.08
+  ]
+ },
+ "office2": {
+  "name": "Office, door side",
+  "zone": "office",
+  "floor": 2,
+  "at": [
+   1.0,
+   15.8,
+   -0.62,
+   -0.08
+  ]
+ },
+ "terrace": {
+  "name": "Terrace",
+  "zone": "outside",
+  "floor": 2,
+  "at": [
+   10.9,
+   2.0,
+   -2.55,
+   -0.05
+  ]
+ },
+ "front": {
+  "name": "Front of the villa",
+  "zone": "outside",
+  "floor": 0,
+  "at": [
+   14.5,
+   27.5,
+   0.42,
+   0.12
+  ]
+ }
+}

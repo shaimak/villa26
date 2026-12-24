@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>NS Villa</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--ink:#2a221c;--wall:#f6f1ea;--bronze:#6f543a;--line:#d8ccbc}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;overflow:hidden;background:#b9a794;color:var(--ink);font:16px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
+canvas{position:fixed;inset:0;display:block;touch-action:none;outline:0;z-index:0}
+#still{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#2a221c;z-index:1}
+#top{position:fixed;left:16px;top:16px;background:var(--wall);border-radius:4px;padding:12px 16px;z-index:2;max-width:min(420px,calc(100vw - 32px))}
+h1{font-size:24px;line-height:1.1;font-weight:600;margin:0}#msg{margin:2px 0 0}
+#bar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;background:var(--wall);border-radius:4px;overflow:hidden;z-index:3;width:max-content;max-width:calc(100vw - 16px)}
+button{font:inherit;color:inherit;background:none;border:0;min-height:44px;padding:0 16px;cursor:pointer;white-space:nowrap}
+#bar button+button{border-left:1px solid var(--line)}
+button:hover{background:#e9e1d6}button:focus-visible{outline:3px solid var(--bronze);outline-offset:-3px}
+button[aria-pressed=true],button[aria-expanded=true],button[aria-current=true]{background:var(--bronze);color:#fff}
+#menu{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--wall);border-radius:4px;padding:12px;z-index:3;display:grid;grid-template-columns:repeat(4,max-content);gap:0 16px;max-width:calc(100vw - 16px);max-height:calc(100vh - 170px);overflow:auto}
+#menu h2{font-size:16px;font-weight:600;margin:8px 16px 4px}#menu button{display:block;width:100%;text-align:left;border-radius:4px}
+@media(orientation:portrait){#still{object-fit:contain}}
+[hidden]{display:none!important}
+@media(max-width:900px){#menu{grid-template-columns:1fr;width:calc(100vw - 16px)}#top{left:8px;top:8px;max-width:calc(100vw - 16px)}#bar{bottom:12px;width:calc(100vw - 16px)}#bar button{flex:1 1 auto;padding:0 6px;font-size:15px}}
+</style></head><body>
+<img id="still" alt="" hidden>
+<div id="top"><h1 id="place">NS Villa</h1><p id="msg" role="status">Loading…</p></div>
+<nav id="menu" aria-label="Rooms" hidden></nav>
+<div id="bar"><button id="rooms" aria-expanded="false" aria-controls="menu">Rooms</button><button id="slides" aria-pressed="false" hidden>Close partition</button><button id="closed" aria-pressed="false" hidden>Close curtains</button><button id="pic" aria-pressed="false">Realistic render</button></div>
+<script src="house.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
+let gl; try { gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { $('msg').textContent = 'This browser cannot show 3D. Try Chrome or Safari on a newer device.'; throw e; }
+const phone = Math.min(screen.width, screen.height) < 600;
+gl.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); gl.toneMapping = THREE.NoToneMapping; document.body.prepend(gl.domElement); gl.domElement.setAttribute('aria-label', '3D view of NS Villa');
+const get = u => fetch(u).then(r => { if (!r.ok) throw Error(u); return r.json(); }), fail = e => { console.error(e); $('msg').textContent = 'A file did not load. Check the connection and reload the page.'; };
+const [ZONES, VIEWS] = await Promise.all([get('zones.json'), get('views.json')]).catch(e => { fail(e); throw e; });
+const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root); {              // hazy sky, the same above and below the horizon so the polished floor reflects it too
+  const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), s = g.createLinearGradient(0, 0, 0, 256); [[0, '#a9c4e2'], [.3, '#bdd2e8'], [.5, '#dfe7ee'], [.7, '#bdd2e8'], [1, '#a9c4e2']].forEach(k => s.addColorStop(...k)); g.fillStyle = s; g.fillRect(0, 0, 4, 256);
+  scene.background = new THREE.CanvasTexture(c); scene.background.mapping = THREE.EquirectangularReflectionMapping; scene.background.colorSpace = THREE.SRGBColorSpace;
+}
+const cam = new THREE.PerspectiveCamera(60, 1, .05, 90), maxAn = gl.capabilities.getMaxAnisotropy();
+
+// ---------- reflections: the villa is drawn once more upside down below the floor you stand on, and polished floors show that picture, more of it the flatter you look
+const mir = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: phone ? 0 : 2 }), U = { tR: { value: mir.texture }, res: { value: new THREE.Vector2() } };
+const floorMat = (map, wood, h) => new THREE.ShaderMaterial({ uniforms: { map: { value: map }, ...U, on: { value: 0 }, wood: { value: wood ? 1 : 0 } }, userData: { h },
+  vertexShader: 'varying vec2 u; varying vec3 w; void main() { u = uv; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+  fragmentShader: `uniform sampler2D map, tR; uniform vec2 res; uniform float on, wood; varying vec2 u; varying vec3 w;
+  void main() { vec3 c = texture2D(map, u).rgb; float g = 1. - clamp(normalize(cameraPosition - w).y, 0., 1.), f = on * mix(min(.75, .05 + .95 * pow(g, 5.)), min(.4, .03 + .6 * pow(g, 5.)), wood);
+    if (f > .002) c = mix(c, texture2D(tR, gl_FragCoord.xy / res, wood * 3.5).rgb, f); gl_FragColor = vec4(c, 1.);
+#include <colorspace_fragment>
+  }` });
+const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+function reflect(h) {
+  const hid = []; let any = false; root.traverseVisible(o => { if (o.material?.userData?.h !== undefined) { const m = Math.abs(o.material.userData.h - h) < .05; o.material.uniforms.on.value = m ? 1 : 0; if (m) { any = true; hid.push(o); } } else if (/^rug/.test(o.name)) hid.push(o); });
+  if (!any) return; hid.forEach(o => o.visible = false); root.scale.y = -1; root.position.y = 2 * h; root.updateMatrixWorld(true); cut.constant = h; gl.clippingPlanes = [cut];
+  gl.setRenderTarget(mir); gl.render(scene, cam); gl.setRenderTarget(null); gl.clippingPlanes = []; root.scale.y = 1; root.position.y = 0; root.updateMatrixWorld(true); hid.forEach(o => o.visible = true);
+}
+
+// ---------- rooms load when you are near them: sharp pictures where you are, half-size ones next door
+const gltf = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), Z = {}, doors = [];
+const SHINE = { hard: .3, strip: .3, river: .25 }, TWO = /^(plant|thin|curtain|closed|glow|trees)/, BRIGHT = { led: 10, glow: 3, curtain: 2.2 };
+const tex = (zone, name, big) => img.loadAsync(`${zone}/${big ? '' : 'phone/'}${name}.webp`).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
+let busy = 0, done = 0; const tick = n => { if (n > 0) busy += n; else done -= n; if (busy === done) busy = done = 0; say(); };
+function load(zone) {
+  if (Z[zone]) return Z[zone].ready; const z = Z[zone] = { big: false, pics: [], env: [], root: null };
+  tick(1); z.ready = Promise.all([gltf.loadAsync(zone + '/room.glb'), get(zone + '/doors.json')]).then(async ([g, dj]) => {
+    z.root = g.scene; const jobs = []; g.scene.updateMatrixWorld(true);
+    const meshes = []; g.scene.traverse(o => o.isMesh && meshes.push(o)); const texOf = {};
+    for (const o of meshes) {
+      let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = p.name, base = name.replace(/\d+$/, ''); o.name = name;
+      if (base === 'led') { o.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0' }); continue; }
+      if (base === 'glass') { o.material = new THREE.MeshStandardMaterial({ color: '#cfdcd8', transparent: true, opacity: .1, roughness: .05, metalness: .2, depthWrite: false }); z.env.push(o); continue; }
+      if (base === 'metal') { z.env.push(o); continue; }
+      const file = base === 'door' ? 'doors' : base === 'slide' ? 'slides' : name;
+      z.pics.push({ o, file }); tick(1); jobs.push((texOf[file] ||= tex(zone, file, false)).then(map => {
+        if (base === 'hall' || base === 'floor') { o.geometry.computeBoundingBox(); o.material = floorMat(map, base === 'floor', o.geometry.boundingBox.max.y + (o.parent?.position.y || 0) < 2.3 && zone === 'service' ? 0 : ZH(zone)); }
+        else if (base === 'trees') o.material = new THREE.MeshBasicMaterial({ map, side: 2, alphaTest: .35, alphaToCoverage: true });
+        else if (SHINE[base]) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }); z.env.push(o); }
+        else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0, transparent: base === 'slide' || base === 'closed', opacity: base === 'slide' ? .92 : base === 'closed' ? .86 : 1 });
+        tick(-1);
+      }));
+      if (base === 'slide') { p.userData.i = +name.slice(5); p.visible = false; (z.slides ||= []).push(p); } if (base === 'closed') { p.visible = false; z.closed = p; }
+      const d = dj.find(d => d.name === name); if (d) doors.push({ ...d, o: p, a: 0 });
+    }
+    await Promise.all(jobs); root.add(g.scene); shoot(zone); apply(); tick(-1);
+  }).catch(fail); return z.ready;
+}
+const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
+async function sharp(zone, big) {                                                   // swap pictures one by one so walking stays smooth
+  const z = Z[zone]; if (phone || !z || z.big === big) return; z.big = big; await z.ready; const files = [...new Set(z.pics.map(p => p.file))].filter(f => f !== 'trees');
+  for (const f of files) { if (z.big !== big) return; const t = await tex(zone, f, big).catch(fail); if (!t) return; for (const { o, file } of z.pics) if (file === f) { const m = o.material, old = m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map; if (m.uniforms) m.uniforms.map.value = t; else if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old.dispose(); } }
+}
+function drop(zone) { const z = Z[zone]; if (!z?.root) return; root.remove(z.root); z.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; (m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map)?.dispose(); m.dispose(); } }); z.rt?.dispose(); for (let i = doors.length; i--;) if (doors[i].zone === zone) doors.splice(i, 1); delete Z[zone]; }
+const pm = new THREE.PMREMGenerator(gl);
+function shoot(zone) {                                                              // photograph the room once from its middle; metal and polished things reflect that
+  const z = Z[zone], live = z.env.filter(o => o.material.metalness > .5 || /^glass/.test(o.name)); live.forEach(o => o.visible = false); const e = ZONES[zone].eye, others = root.children.filter(c => c !== z.root && c !== Z.outside?.root); others.forEach(c => c.visible = false);
+  const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.05, 60, rt); cc.position.set(e[0], e[2], e[1]); scene.add(cc);
+  const lamps = []; z.root.traverse(o => { const k = o.isMesh && BRIGHT[o.name.replace(/\d+$/, '')]; if (k && o.material.color) lamps.push([o.material.color, o.material.color.clone(), k]); }); lamps.forEach(([c, , k]) => c.multiplyScalar(k)); cc.update(gl, scene); lamps.forEach(([c, old]) => c.copy(old));   // real lamps are far brighter than a picture can hold, which is what makes metal sparkle
+  z.rt = pm.fromCubemap(rt.texture); rt.dispose(); scene.remove(cc); others.forEach(c => c.visible = true); live.forEach(o => o.visible = true);
+  z.env.forEach(o => { o.material.envMap = z.rt.texture; o.material.envMapIntensity = o.material.metalness > .5 ? 1.25 : /^metal/.test(o.name) ? .2 : .5; o.material.needsUpdate = true; });
+}
+let here = null;
+const zoneAt = (x, y, z) => { for (const k in ZONES) for (const b of ZONES[k].boxes) if (x > b[0] && x < b[3] && y > b[1] && y < b[4] && z > b[2] && z < b[5]) return k; return 'outside'; };
+function enter(k) {
+  if (k === here) return; here = k; const want = new Set([k, 'outside', ...(k === 'outside' ? (phone ? ['main'] : Object.keys(ZONES)) : ZONES[k].near)]);
+  load(k).then(() => { if (here !== k) return; sharp(k, true); for (const n of want) load(n); }); for (const n in Z) if (n !== k) sharp(n, false); if (phone) for (const n in Z) if (!want.has(n)) drop(n);
+}
+
+// ---------- walking: only walls stop you; the eye is high enough to pass over furniture. Doors open as you come near
+const EYE = 1.9, me = { x: 12700, y: 7600, z: 0 }; let eye = EYE, zoom = 1, yaw = 0, pitch = 0, goal = null, down = null, cur = 'back', pic = false, at = true; const keys = new Set(), sw = { slides: false, closed: false };
+const LEVEL = [0, 3900, 7500];
+function view(k) { const v = VIEWS[k]; cur = k; me.x = v.at[0] * 1000; me.y = v.at[1] * 1000; me.z = LEVEL[v.floor] - (k === 'terrace' ? 75 : k === 'front' ? 290 : 0); eye = me.z / 1000 + EYE; yaw = v.at[2]; pitch = v.at[3]; goal = null; zoom = 1; size(); enter(v.zone); at = true; show(); }
+const FLOORS = ['Ground floor', 'First floor', 'Second floor', 'Outside'];
+$('menu').innerHTML = FLOORS.map((f, i) => `<div><h2>${f}</h2>${Object.entries(VIEWS).filter(([, v]) => (v.zone === 'outside' ? 3 : v.floor) === i).map(([k, v]) => `<button data-v="${k}">${v.name}</button>`).join('')}</div>`).join('');
+$('menu').querySelectorAll('button').forEach(b => b.onclick = () => { menu(false); view(b.dataset.v); });
+function menu(on) { $('menu').hidden = !on; $('rooms').setAttribute('aria-expanded', on); if (on) $('menu').querySelector('[aria-current=true]')?.focus(); }
+$('rooms').onclick = () => menu($('menu').hidden); addEventListener('keydown', e => { if (e.key === 'Escape' && !$('menu').hidden) { menu(false); $('rooms').focus(); } });
+function say() { const n = busy && Math.round(done / busy * 100); $('msg').textContent = busy && !Z[here]?.root?.parent ? `Loading ${n}%` : pic ? innerWidth < innerHeight ? 'Realistic render. Turn the phone sideways to see it larger.' : 'Realistic render from the same spot. It is a still picture, so you cannot walk in it.' : HINT; }
+function show() {
+  $('place').textContent = pic || at ? VIEWS[cur].name : nameHere(); document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-current', at && b.dataset.v === cur)); $('pic').setAttribute('aria-pressed', pic); $('pic').textContent = pic ? 'Back to 3D' : innerWidth < 700 ? 'Render' : 'Realistic render';
+  if (pic) { $('still').src = `stills/blender-${cur}.webp`; $('still').alt = 'Realistic render: ' + VIEWS[cur].name; } $('still').hidden = !pic; for (const k in sw) $(k).hidden = pic || here !== 'main'; say();
+}
+function nameHere() { const f = me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0, r = HOUSE.rooms.find(r => r.f === f && me.x >= r.r[0] && me.x <= r.r[2] && me.y >= r.r[1] && me.y <= r.r[3]); return r ? ({ Living: 'Living room', Drawing: 'Drawing room', Puja: 'Prayer room' })[r.name] || r.name : here === 'outside' ? 'Outside' : me.x > 4900 && me.x < 7350 && me.y < 4650 ? 'Stairs' : ZONES[here]?.name || 'NS Villa'; }
+function apply() { const m = Z.main; if (m) { if (m.closed) m.closed.visible = sw.closed; } $('slides').textContent = (sw.slides ? 'Open' : 'Close') + ' partition'; $('closed').textContent = (sw.closed ? 'Open' : 'Close') + ' curtains'; for (const k in sw) $(k).setAttribute('aria-pressed', sw[k]); }
+for (const k in sw) $(k).onclick = () => { sw[k] = !sw[k]; apply(); };
+fetch('stills/blender-back.webp', { method: 'HEAD' }).then(r => { $('pic').hidden = !r.ok; });      // no button until the pictures are rendered
+$('pic').onclick = () => { if (!pic) cur = nearest(); pic = !pic; sw.slides = sw.closed = false; apply(); menu(false); view(cur); };
+const nearest = () => Object.entries(VIEWS).map(([k, v]) => { const t = Math.atan2(Math.sin(v.at[2] - yaw), Math.cos(v.at[2] - yaw)); return [(v.zone === here ? 0 : 20) + Math.abs(LEVEL[v.floor] - me.z) / 400 + Math.hypot(v.at[0] - me.x / 1000, v.at[1] - me.y / 1000) + Math.abs(t), k]; }).sort((a, b) => a[0] - b[0])[0][1];
+const MOVE = { ArrowUp: [1, 0], KeyW: [1, 0], ArrowDown: [-1, 0], KeyS: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
+addEventListener('keydown', e => { if (!$('menu').hidden || pic) return; if ((MOVE[e.code] || /Arrow(Left|Right)/.test(e.code)) && !e.metaKey && !e.ctrlKey) { keys.add(e.code); goal = null; e.preventDefault(); } });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+const el = gl.domElement, ray = new THREE.Raycaster();
+el.addEventListener('pointerdown', e => { menu(false); down = { x: e.clientX, y: e.clientY, far: 0 }; el.setPointerCapture(e.pointerId); });
+el.addEventListener('pointermove', e => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; down.far += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; yaw += dx * .004; pitch = Math.max(-1.3, Math.min(1.3, pitch + dy * .004)); });
+el.addEventListener('pointercancel', () => down = null);
+addEventListener('wheel', e => { if (e.target.closest?.('#menu')) return; e.preventDefault(); zoom = Math.max(.35, Math.min(1.25, zoom * Math.exp(e.deltaY * .002))); size(); }, { passive: false });   // scroll or pinch looks closer instead of scaling the page
+el.addEventListener('pointerup', e => { if (!down) return; const tap = down.far < 8; down = null; if (!tap) return; ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); const h = ray.intersectObject(root, true).find(h => !/^(glass|trees|curtain|closed)/.test(h.object.name) && h.object.visible && h.object.parent.visible); if (h) goal = { x: h.point.x * 1000, y: h.point.z * 1000, d: 1e9, t: 0 }; });
+function size() { gl.setSize(innerWidth, innerHeight); const p = gl.getPixelRatio(); U.res.value.set(innerWidth * p, innerHeight * p); mir.setSize(innerWidth * p * .6 | 0, innerHeight * p * .6 | 0); cam.aspect = innerWidth / innerHeight; cam.fov = (innerWidth < innerHeight ? 78 : 62) * zoom; cam.updateProjectionMatrix(); } addEventListener('resize', size);
+function step(dx, dy) { const ox = me.x, oy = me.y, oz = me.z; HOUSE.step(me, dx, dy); if (!isFinite(me.z) || sw.slides && here === 'main' && me.z < 500 && me.x > 9700 && (oy - 5980) * (me.y - 5980) <= 0) Object.assign(me, { x: ox, y: oy, z: oz }); return Math.hypot(me.x - ox, me.y - oy); }
+let last = performance.now(), part = 0;
+function frame(t) {
+  const dt = Math.max(0, Math.min(.05, (t - last) / 1000)); last = t; if (keys.has('ArrowLeft')) yaw += 1.6 * dt; if (keys.has('ArrowRight')) yaw -= 1.6 * dt;
+  let f = 0, s = 0; for (const k of keys) if (MOVE[k]) { f += MOVE[k][0]; s += MOVE[k][1]; }
+  let dx = -Math.sin(yaw) * f + Math.cos(yaw) * s, dy = -Math.cos(yaw) * f - Math.sin(yaw) * s; if (goal) { dx = goal.x - me.x; dy = goal.y - me.y; if (Math.hypot(dx, dy) < 60) goal = null; }
+  const l = Math.hypot(dx, dy); if (l > 0) { const d = Math.min(2100 * dt, goal ? l : 1e9), m = step(dx / l * d, dy / l * d); if (goal) { const r = Math.hypot(goal.x - me.x, goal.y - me.y); goal.t = r < goal.d - 1 ? 0 : goal.t + dt; goal.d = Math.min(goal.d, r); if (goal.t > .5) goal = null; } const k = zoneAt(me.x / 1000, me.y / 1000, me.z / 1000 + 1.2); if (k !== here) { enter(k); } if (m > 0) { at = false; const n = nameHere(); if (!pic && $('place').textContent !== n) show(); } }
+  eye += (me.z / 1000 + EYE - eye) * Math.min(1, dt * 9); cam.position.set(me.x / 1000, eye, me.y / 1000); cam.rotation.set(pitch, yaw, 0, 'YXZ');
+  for (const d of doors) {                                                          // each leaf turns away from you
+    const mid = (d.hinge + d.other) / 2, px = me.x / 1000, py = me.y / 1000, [gap, along] = d.axis === 'x' ? [px - d.at, py - mid] : [py - d.at, px - mid], near = Math.abs(me.z / 1000 - d.z) < 1 && Math.abs(gap) < 1.5 && Math.abs(along) < 1.1; if (near && !d.on) d.way = gap > 0 ? -1 : 1; d.on = near;
+    const aim = near ? 1.5 * d.way * Math.sign(d.other - d.hinge) * (d.axis === 'x' ? 1 : -1) : 0; d.a += (aim - d.a) * Math.min(1, dt * 5); d.o.rotation.y = d.a;
+  }
+  const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / 1.6); const e = part * part * (3 - 2 * part); for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }
+  if (!pic) { reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); gl.render(scene, cam); }
+}
+size(); view('back'); gl.setAnimationLoop(frame);
+window.room = { view, me, gl, scene, root, Z, sw, doors, apply, frame, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
+</script></body></html>
