@@ -1,4 +1,15 @@
 {
+ "entry": {
+  "name": "Drawing room, from the front door",
+  "zone": "main",
+  "floor": 0,
+  "at": [
+   8.85,
+   13.35,
+   -0.72,
+   -0.06
+  ]
+ },
  "back": {
   "name": "Living room",
   "zone": "main",

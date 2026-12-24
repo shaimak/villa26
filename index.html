@@ -8,23 +8,24 @@
 body{margin:0;overflow:hidden;background:#b9a794;color:var(--ink);font:16px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
 canvas{position:fixed;inset:0;display:block;touch-action:none;outline:0;z-index:0}
 #still{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#2a221c;z-index:1}
-#top{position:fixed;left:16px;top:16px;background:var(--wall);border-radius:4px;padding:12px 16px;z-index:2;max-width:min(420px,calc(100vw - 32px))}
+#top{position:fixed;left:16px;top:16px;background:var(--wall);border-radius:4px;padding:12px 16px;z-index:4;max-width:min(420px,calc(100vw - 32px))}
+#rooms{margin-top:10px;background:var(--bronze);color:#fff;border-radius:4px;font-weight:600}#rooms:hover{background:#584028}#rooms:focus-visible{outline-offset:2px}#rooms::after{content:' ▾'}#rooms[aria-expanded=true]::after{content:' ▴'}
 h1{font-size:24px;line-height:1.1;font-weight:600;margin:0}#msg{margin:2px 0 0}
 #bar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;background:var(--wall);border-radius:4px;overflow:hidden;z-index:3;width:max-content;max-width:calc(100vw - 16px)}
 button{font:inherit;color:inherit;background:none;border:0;min-height:44px;padding:0 16px;cursor:pointer;white-space:nowrap}
-#bar button+button{border-left:1px solid var(--line)}
+#bar button:not([hidden])~button{border-left:1px solid var(--line)}
 button:hover{background:#e9e1d6}button:focus-visible{outline:3px solid var(--bronze);outline-offset:-3px}
 button[aria-pressed=true],button[aria-expanded=true],button[aria-current=true]{background:var(--bronze);color:#fff}
-#menu{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--wall);border-radius:4px;padding:12px;z-index:3;display:grid;grid-template-columns:repeat(4,max-content);gap:0 16px;max-width:calc(100vw - 16px);max-height:calc(100vh - 170px);overflow:auto}
+#menu{position:absolute;left:0;top:calc(100% + 8px);background:var(--wall);border-radius:4px;padding:12px;z-index:3;display:grid;grid-template-columns:repeat(4,max-content);gap:0 16px;width:max-content;max-width:calc(100vw - 32px);max-height:calc(100vh - 190px);max-height:calc(100dvh - 190px);overflow:auto;overscroll-behavior:contain}
 #menu h2{font-size:16px;font-weight:600;margin:8px 16px 4px}#menu button{display:block;width:100%;text-align:left;border-radius:4px}
 @media(orientation:portrait){#still{object-fit:contain}}
 [hidden]{display:none!important}
-@media(max-width:900px){#menu{grid-template-columns:1fr;width:calc(100vw - 16px)}#top{left:8px;top:8px;max-width:calc(100vw - 16px)}#bar{bottom:12px;width:calc(100vw - 16px)}#bar button{flex:1 1 auto;padding:0 6px;font-size:15px}}
+@media(max-width:900px){#menu{grid-template-columns:1fr;width:calc(100vw - 16px);max-width:none}#top{left:8px;top:8px;max-width:calc(100vw - 16px)}#bar{bottom:12px;width:calc(100vw - 16px)}#bar button{flex:1 1 auto;padding:0 6px;font-size:15px}}
 </style></head><body>
 <img id="still" alt="" hidden>
-<div id="top"><h1 id="place">NS Villa</h1><p id="msg" role="status">Loading…</p></div>
-<nav id="menu" aria-label="Rooms" hidden></nav>
-<div id="bar"><button id="rooms" aria-expanded="false" aria-controls="menu">Rooms</button><button id="slides" aria-pressed="false" hidden>Close partition</button><button id="closed" aria-pressed="false" hidden>Close curtains</button><button id="pic" aria-pressed="false">Realistic render</button></div>
+<div id="top"><h1 id="place">NS Villa</h1><p id="msg" role="status">Loading…</p><button id="rooms" aria-expanded="false" aria-controls="menu">Choose a room</button>
+<nav id="menu" aria-label="Rooms" hidden></nav></div>
+<div id="bar"><button id="slides" aria-pressed="false" hidden>Close partition</button><button id="closed" aria-pressed="false" hidden>Close curtains</button><button id="pic" aria-pressed="false">Realistic render</button></div>
 <script src="house.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -111,7 +112,7 @@ function enter(k) {
 }
 
 // ---------- walking: only walls stop you; the eye is high enough to pass over furniture. Doors open as you come near
-const EYE = 1.9, me = { x: 12700, y: 7600, z: 0 }; let eye = EYE, zoom = 1, yaw = 0, pitch = 0, goal = null, down = null, cur = 'back', pic = false, at = true; const keys = new Set(), sw = { slides: false, closed: false };
+const EYE = 1.9, me = { x: 0, y: 0, z: 0 }; let eye = EYE, zoom = 1, yaw = 0, pitch = 0, goal = null, down = null, cur = 'entry', pic = false, at = true; const keys = new Set(), sw = { slides: false, closed: false };
 const LEVEL = [0, 3900, 7500];
 function view(k) { const v = VIEWS[k]; cur = k; me.x = v.at[0] * 1000; me.y = v.at[1] * 1000; me.z = LEVEL[v.floor] - (k === 'terrace' ? 75 : k === 'front' ? 290 : 0); eye = me.z / 1000 + EYE; yaw = v.at[2]; pitch = v.at[3]; goal = null; zoom = 1; size(); enter(v.zone); at = true; show(); }
 const FLOORS = ['Ground floor', 'First floor', 'Second floor', 'Outside'];
@@ -155,6 +156,6 @@ function frame(t) {
   const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / 1.6); const e = part * part * (3 - 2 * part); for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }
   if (!pic) { reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); gl.render(scene, cam); }
 }
-size(); view('back'); gl.setAnimationLoop(frame);
+size(); view('entry'); gl.setAnimationLoop(frame);
 window.room = { view, me, gl, scene, root, Z, sw, doors, apply, frame, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
 </script></body></html>
