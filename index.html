@@ -36,7 +36,7 @@ const phone = Math.min(screen.width, screen.height) < 600;
 gl.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); gl.toneMapping = THREE.NoToneMapping; document.body.prepend(gl.domElement); gl.domElement.setAttribute('aria-label', '3D view of NS Villa');
 const V = '?v=' + Date.parse(document.lastModified);                       // new version, new addresses: a browser never mixes old pictures with a new model
 const again = (f, n = 5) => f().catch(e => { if (n < 2) throw e; return new Promise(r => setTimeout(r, 400 * (6 - n) + Math.random() * 400)).then(() => again(f, n - 1)); });      // web servers drop a file now and then when many load at once
-const get = u => again(() => fetch(u + V).then(r => { if (!r.ok) throw Error(u); return r.json(); })), fail = e => { console.error(e); $('msg').textContent = 'A file did not load. Check the connection and reload the page.'; };
+const get = u => again(() => fetch(u + V).then(r => { if (!r.ok) throw Error(u); return r.json(); })), fail = e => { console.error(e); $('msg').textContent = 'Something did not load. Trying again.'; };
 const [ZONES, VIEWS] = await Promise.all([get('zones.json'), get('views.json')]).catch(e => { fail(e); throw e; });
 const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root); {              // hazy sky, the same above and below the horizon so the polished floor reflects it too
   const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), s = g.createLinearGradient(0, 0, 0, 256); [[0, '#a9c4e2'], [.3, '#bdd2e8'], [.5, '#dfe7ee'], [.7, '#bdd2e8'], [1, '#a9c4e2']].forEach(k => s.addColorStop(...k)); g.fillStyle = s; g.fillRect(0, 0, 4, 256);
@@ -64,7 +64,7 @@ function reflect(h) {
 const gltf = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), Z = {}, doors = [];
 const SHINE = { hard: .3, strip: .3, river: .25 }, TWO = /^(plant|thin|curtain|closed|glow|trees)/, BRIGHT = { led: 10, glow: 3, curtain: 2.2 };
 const tex = (zone, name, big) => again(() => img.loadAsync(`${zone}/${big ? '' : 'phone/'}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
-let busy = 0, done = 0; const tick = n => { if (n > 0) busy += n; else done -= n; if (busy === done) busy = done = 0; say(); };
+let busy = 0, done = 0; const tick = n => { if (n > 0) busy += n; else done -= n; if (done >= busy) busy = done = 0; say(); };
 function load(zone) {
   if (Z[zone]) return Z[zone].ready; const z = Z[zone] = { big: false, pics: [], env: [], root: null };
   tick(1); z.ready = Promise.all([again(() => gltf.loadAsync(zone + '/room.glb' + V)), get(zone + '/doors.json')]).then(async ([g, dj]) => {
@@ -87,7 +87,7 @@ function load(zone) {
       const d = dj.find(d => d.name === name); if (d) doors.push({ ...d, o: p, a: 0 });
     }
     await Promise.all(jobs); root.add(g.scene); shoot(zone); apply(); tick(-1);
-  }).catch(fail); return z.ready;
+  }).catch(e => { if (z.root) drop(zone); else delete Z[zone]; busy = done = 0; fail(e); setTimeout(() => { if (here === zone) { here = ''; enter(zone); } }, 3000); }); return z.ready;      // room failed: start it over
 }
 const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
 async function sharp(zone, big) {                                                   // swap pictures one by one so walking stays smooth
@@ -107,7 +107,7 @@ let here = null;
 const zoneAt = (x, y, z) => { for (const k in ZONES) for (const b of ZONES[k].boxes) if (x > b[0] && x < b[3] && y > b[1] && y < b[4] && z > b[2] && z < b[5]) return k; return 'outside'; };
 function enter(k) {
   if (k === here) return; here = k; const want = new Set([k, 'outside', ...(k === 'outside' ? (phone ? ['main'] : Object.keys(ZONES)) : ZONES[k].near)]);
-  load(k).then(() => { if (here !== k) return; sharp(k, true); for (const n of want) load(n); }); for (const n in Z) if (n !== k) sharp(n, false); if (phone) for (const n in Z) if (!want.has(n)) drop(n);
+  load(k).then(() => { if (here !== k || !Z[k]) return; sharp(k, true); for (const n of want) load(n); }); for (const n in Z) if (n !== k) sharp(n, false); if (phone) for (const n in Z) if (!want.has(n)) drop(n);
 }
 
 // ---------- walking: only walls stop you; the eye is high enough to pass over furniture. Doors open as you come near
