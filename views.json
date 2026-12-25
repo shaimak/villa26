@@ -1,4 +1,15 @@
 {
+ "front": {
+  "name": "Front of the villa",
+  "zone": "outside",
+  "floor": 0,
+  "at": [
+   14.5,
+   27.5,
+   0.42,
+   0.12
+  ]
+ },
  "entry": {
   "name": "Drawing room, from the front door",
   "zone": "main",
@@ -261,17 +272,6 @@
    2.0,
    -2.55,
    -0.05
-  ]
- },
- "front": {
-  "name": "Front of the villa",
-  "zone": "outside",
-  "floor": 0,
-  "at": [
-   14.5,
-   27.5,
-   0.42,
-   0.12
   ]
  }
 }

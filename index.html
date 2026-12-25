@@ -112,11 +112,11 @@ function enter(k) {
 }
 
 // ---------- walking: only walls stop you; the eye is high enough to pass over furniture. Doors open as you come near
-const EYE = 1.9, me = { x: 0, y: 0, z: 0 }; let eye = EYE, zoom = 1, yaw = 0, pitch = 0, goal = null, down = null, cur = 'entry', pic = false, at = true; const keys = new Set(), sw = { slides: false, closed: false };
+const EYE = 1.9, me = { x: 0, y: 0, z: 0 }; let eye = EYE, zoom = 1, yaw = 0, pitch = 0, goal = null, down = null, cur = 'front', pic = false, at = true; const keys = new Set(), sw = { slides: false, closed: false };
 const LEVEL = [0, 3900, 7500];
 function view(k) { const v = VIEWS[k]; cur = k; me.x = v.at[0] * 1000; me.y = v.at[1] * 1000; me.z = LEVEL[v.floor] - (k === 'terrace' ? 75 : k === 'front' ? 290 : 0); eye = me.z / 1000 + EYE; yaw = v.at[2]; pitch = v.at[3]; goal = null; zoom = 1; size(); enter(v.zone); at = true; show(); }
-const FLOORS = ['Ground floor', 'First floor', 'Second floor', 'Outside'];
-$('menu').innerHTML = FLOORS.map((f, i) => `<div><h2>${f}</h2>${Object.entries(VIEWS).filter(([, v]) => (v.zone === 'outside' ? 3 : v.floor) === i).map(([k, v]) => `<button data-v="${k}">${v.name}</button>`).join('')}</div>`).join('');
+const FLOORS = ['Outside', 'Ground floor', 'First floor', 'Second floor'];
+$('menu').innerHTML = FLOORS.map((f, i) => `<div><h2>${f}</h2>${Object.entries(VIEWS).filter(([, v]) => (v.zone === 'outside' ? 0 : v.floor + 1) === i).map(([k, v]) => `<button data-v="${k}">${v.name}</button>`).join('')}</div>`).join('');
 $('menu').querySelectorAll('button').forEach(b => b.onclick = () => { menu(false); view(b.dataset.v); });
 function menu(on) { $('menu').hidden = !on; $('rooms').setAttribute('aria-expanded', on); if (on) $('menu').querySelector('[aria-current=true]')?.focus(); }
 $('rooms').onclick = () => menu($('menu').hidden); addEventListener('keydown', e => { if (e.key === 'Escape' && !$('menu').hidden) { menu(false); $('rooms').focus(); } });
@@ -156,6 +156,6 @@ function frame(t) {
   const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / 1.6); const e = part * part * (3 - 2 * part); for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }
   if (!pic) { reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); gl.render(scene, cam); }
 }
-size(); view('entry'); gl.setAnimationLoop(frame);
+size(); view('front'); gl.setAnimationLoop(frame);
 window.room = { view, me, gl, scene, root, Z, sw, doors, apply, frame, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
 </script></body></html>
