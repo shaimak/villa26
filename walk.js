@@ -223,7 +223,9 @@ $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 const pins = [...document.querySelectorAll('#pins button')];
 function pick(f) { H.want = f; H.tilt = f === ALL ? .62 : H.el < .8 ? .95 : 0; if (phone && f !== ALL) for (const z in Z) if (z !== 'outside' && ZONES[z].floor !== f) drop(z); (f === ALL ? ['lounge'] : floorZones(f)).forEach(load);      // the lounge holds the front balcony
   document.querySelectorAll('#tabs [data-f]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === f)); }
-function into(r) { if (r.v.length) view(r.v[0]); else { const x = (r.r[0] + r.r[2]) / 2, y = (r.r[1] + r.r[3]) / 2, z = LEVEL[r.f]; stand(x, y, z, Math.atan2(-r.look[0], -r.look[1]), -.1, zoneAt(x / 1000, y / 1000, z / 1000 + 1.2)); show(); } house(false); }
+function into(r) { if (r.v.length) view(r.v[0]); else { const [x0, y0, x1, y1] = r.r, long = y1 - y0 > x1 - x0, z = LEVEL[r.f], cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; let look = r.look, x = cx, y = cy, best = 0;      // no set viewpoint: stand at the end of the room with the longest free view down it
+    for (const d of [1, -1]) { let k = (long ? y1 - y0 : x1 - x0) / 2 - 450; const at = k => long ? [cx, cy - d * k] : [cx - d * k, cy]; while (k > 0 && HOUSE.hits(...at(k), z)) k -= 100; let f = k; while (f > -9000 && !HOUSE.hits(...at(f), z)) f -= 100; if (k > 0 && k - f > best) { best = k - f; look = long ? [0, d] : [d, 0]; [x, y] = at(k); } }
+    stand(x, y, z, Math.atan2(-look[0], -look[1]), -.1, zoneAt(x / 1000, y / 1000, z / 1000 + 1.2)); show(); } house(false); }
 function house(on) {
   if (on) { begin(); if (pic) { pic = false; show(); } H.on = true; H.bye = false; Object.assign(H, { f: H.k ? H.f : storey(), az: .27, el: .95, dist: 1 }); trip = []; goal = null; pick(H.k ? H.want : H.f); }
   else { H.want = H.f === ALL && here === 'outside' && storey() !== 2 ? ALL : storey(); H.bye = true; if (!Z[here]?.root) { const h = here; here = null; enter(h); } }
