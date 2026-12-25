@@ -1,161 +1,49 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>NS Villa</title>
+<html lang="en"><head><meta charset="utf-8"><title>Villa 26</title>
 <meta name="robots" content="noindex,nofollow">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
-:root{color-scheme:light;--ink:#2a221c;--wall:#f6f1ea;--bronze:#6f543a;--line:#d8ccbc}
-*{box-sizing:border-box;min-width:0}html,body{height:100%}
-body{margin:0;overflow:hidden;background:#b9a794;color:var(--ink);font:16px/1.4 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
-canvas{position:fixed;inset:0;display:block;touch-action:none;outline:0;z-index:0}
-#still{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#2a221c;z-index:1}
-#top{position:fixed;left:16px;top:16px;background:var(--wall);border-radius:4px;padding:12px 16px;z-index:4;max-width:min(420px,calc(100vw - 32px))}
-#rooms{margin-top:10px;background:var(--bronze);color:#fff;border-radius:4px;font-weight:600}#rooms:hover{background:#584028}#rooms:focus-visible{outline-offset:2px}#rooms::after{content:' ▾'}#rooms[aria-expanded=true]::after{content:' ▴'}
-h1{font-size:24px;line-height:1.1;font-weight:600;margin:0}#msg{margin:2px 0 0}
-#bar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;background:var(--wall);border-radius:4px;overflow:hidden;z-index:3;width:max-content;max-width:calc(100vw - 16px)}
-button{font:inherit;color:inherit;background:none;border:0;min-height:44px;padding:0 16px;cursor:pointer;white-space:nowrap}
-#bar button:not([hidden])~button{border-left:1px solid var(--line)}
-button:hover{background:#e9e1d6}button:focus-visible{outline:3px solid var(--bronze);outline-offset:-3px}
-button[aria-pressed=true],button[aria-expanded=true],button[aria-current=true]{background:var(--bronze);color:#fff}
-#menu{position:absolute;left:0;top:calc(100% + 8px);background:var(--wall);border-radius:4px;padding:12px;z-index:3;display:grid;grid-template-columns:repeat(4,max-content);gap:0 16px;width:max-content;max-width:calc(100vw - 32px);max-height:calc(100vh - 190px);max-height:calc(100dvh - 190px);overflow:auto;overscroll-behavior:contain}
-#menu h2{font-size:16px;font-weight:600;margin:8px 16px 4px}#menu button{display:block;width:100%;text-align:left;border-radius:4px}
-@media(orientation:portrait){#still{object-fit:contain}}
-[hidden]{display:none!important}
-@media(max-width:900px){#menu{grid-template-columns:1fr;width:calc(100vw - 16px);max-width:none}#top{left:8px;top:8px;max-width:calc(100vw - 16px)}#bar{bottom:12px;width:calc(100vw - 16px)}#bar button{flex:1 1 auto;padding:0 6px;font-size:15px}}
+@font-face{font-family:Hanken;src:url(font.woff2) format('woff2');font-weight:300 500;font-display:swap}
+:root{color-scheme:light;--paper:#f3f4f3;--ink:#1d2326;--mute:#59646a;--rule:#cdd3d4;--door:#bf4319;--bar:84px;--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;margin:0}html,body{height:100%}body{overflow:hidden;background:var(--paper);color:var(--ink);font:400 16px/1.4 Hanken,"Helvetica Neue",Arial,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+canvas.view{position:fixed;inset:0;display:block;touch-action:none;outline:0;cursor:grab}.drag canvas.view{cursor:grabbing}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:44px;cursor:pointer;white-space:nowrap}button:focus-visible{outline:2px solid var(--door);outline-offset:3px}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;flex:none}[hidden]{display:none!important}
+#still{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:var(--paper)}
+/* opening */
+#open{position:fixed;right:0;bottom:0;width:min(400px,100%);background:var(--paper);padding:26px 32px calc(30px + var(--b)) 34px}h1{font-weight:300;font-size:76px;line-height:.95;letter-spacing:-.045em;margin-left:-4px}
+#load{margin-top:16px;display:flex;justify-content:space-between;color:var(--mute);font-variant-numeric:tabular-nums}#line{height:2px;background:var(--rule);margin-top:10px}#line i{display:block;height:100%;background:var(--door);transform-origin:0 0;transform:scaleX(0)}
+.go{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:54px;padding:0 20px;margin-top:10px;font-weight:500;font-size:17px;border:1px solid var(--ink)}.go:hover{background:#e2e6e6}#door{background:var(--door);border-color:var(--door);color:#fff;margin-top:20px}#door:hover{background:#a23512}
+/* bar while walking */
+#bar{position:fixed;inset:auto 0 0;height:calc(var(--bar) + var(--b));padding:0 28px var(--b) 312px;background:var(--paper);display:flex;align-items:center;gap:26px}
+#floor{color:var(--mute);font-size:15px;margin-bottom:2px}#place{white-space:nowrap;font-weight:300;font-size:34px;letter-spacing:-.03em;line-height:1.05}#msg{color:var(--mute);font-size:15px;margin-left:auto;text-align:right;max-width:34ch}
+#ang{display:flex}#ang button{width:44px;display:grid;place-items:center}#ang button::before{content:'';width:12px;height:12px;border-radius:50%;border:1.5px solid var(--ink)}#ang [aria-current=true]::before{background:var(--door);border-color:var(--door)}
+#sw{display:flex;gap:2px}#sw button{display:flex;align-items:center;gap:9px;min-height:48px;padding:0 13px}#sw button:hover{background:#e2e6e6}
+#rooms{position:fixed;left:24px;bottom:calc(14px + var(--b));width:264px;padding:8px 12px 4px;background:var(--paper);text-align:left}#rooms:hover{background:#fff}#map{display:block;width:240px;height:240px}#rooms b{display:flex;justify-content:space-between;align-items:center;font-weight:500;min-height:44px;font-size:17px}#rooms i{font-style:normal}.north,.north svg{display:block;width:46px;height:46px;overflow:visible}.north g{stroke:var(--door);stroke-width:2}.north g path+path{fill:var(--door);stroke:none}.north g text{font:500 15px Hanken,Arial;fill:var(--ink);stroke:none;text-anchor:middle;dominant-baseline:central}#rooms span{display:flex;justify-content:space-between;align-items:center;font-weight:500;min-height:36px}
+#thin{position:fixed;left:0;right:0;top:0;height:3px;background:var(--door);transform-origin:0 0;transition:opacity .4s}
+#near{position:fixed;inset:0;pointer-events:none;overflow:hidden}#near p{position:absolute;left:0;top:0;background:var(--paper);padding:5px 10px;font-weight:500;font-size:15px;line-height:1.2;white-space:nowrap}
+/* the whole house */
+#menu{position:fixed;inset:0;pointer-events:none}#menu>*{pointer-events:auto}#tabs{position:absolute;left:28px;top:50%;translate:0 -50%;display:grid;justify-items:start}#tabs button{font-weight:300;font-size:34px;letter-spacing:-.03em;min-height:56px;color:var(--mute)}#tabs button:hover{color:var(--ink)}#tabs [aria-pressed=true]{color:var(--door)}#tabs .out{font-size:20px;letter-spacing:0;font-weight:400;margin-top:14px}
+#menu .north{position:absolute;left:28px;bottom:calc(28px + var(--b));pointer-events:none}#shut{position:absolute;right:24px;top:18px;display:flex;gap:10px;align-items:center;font-weight:500;padding:0 8px}#tip{position:absolute;left:28px;top:26px;color:var(--mute);max-width:26ch}
+#pins{position:absolute;inset:0;pointer-events:none!important;transition:opacity .25s}#pins.off{opacity:0;visibility:hidden}#pins button{position:absolute;left:0;top:0;min-height:0;pointer-events:auto;background:var(--paper);padding:6px 11px;font-weight:500;font-size:15px;line-height:1.2;will-change:transform}#pins button::after{content:'';position:absolute;inset:-8px -2px}#pins button.bare{background:none;font-weight:400;font-size:13px;padding:3px 6px;background:rgb(243 244 243/.72)}#pins button:hover,#pins button:focus-visible,#pins [aria-current=true]{background:var(--door);color:#fff}
+@media(max-width:1180px){#msg{display:none}}
+@media(max-width:860px){:root{--bar:150px}h1{font-size:60px}#open{padding:20px 20px calc(20px + var(--b))}
+#bar{display:block;padding:14px 20px var(--b)}#head{padding-right:176px;min-height:62px}#place{font-size:29px;white-space:normal}#ang{position:absolute;left:8px;top:-46px;background:var(--paper)}#ang button{width:38px}#rooms{left:auto;right:14px;bottom:calc(74px + var(--b));width:168px;padding:2px 8px 0}#map{width:152px;height:152px}#rooms b{min-height:36px;font-size:14px}.north,.north svg{width:36px;height:36px}#rooms span{min-height:32px;font-size:14px}
+#sw{border-top:1px solid var(--rule);margin-top:8px;justify-content:space-between}#sw button{flex:1;gap:6px;font-size:14px;padding:0 2px;justify-content:center}#sw svg{width:19px}
+#tabs{left:0;right:0;top:auto;bottom:0;translate:none;display:flex;justify-content:space-between;background:var(--paper);border-top:1px solid var(--rule);padding:6px 16px calc(8px + var(--b))}#tabs button,#tabs .out{font-size:16px;font-weight:500;letter-spacing:0;margin:0;min-height:48px}#menu .north{left:18px;bottom:calc(80px + var(--b))}#tip{left:20px;top:20px;max-width:60vw}#shut{right:12px;top:10px}#pins button{font-size:13px;padding:4px 7px}#pins .bare{display:none}}
+@media(max-height:560px) and (min-width:600px){:root{--bar:58px}#bar{display:flex;padding:0 16px 0 172px}#place{font-size:22px}#floor{display:none}#rooms{left:12px;right:auto;bottom:8px;width:148px;padding:2px 8px 8px}#map{width:132px;height:132px}#rooms b{min-height:34px;font-size:14px}.north,.north svg{width:34px;height:34px}#rooms span{display:none}#ang{position:static}#sw{border:0;margin:0 0 0 auto}#head{padding:0;min-height:0}h1{font-size:44px}#tabs button{font-size:22px;min-height:44px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <img id="still" alt="" hidden>
-<div id="top"><h1 id="place">NS Villa</h1><p id="msg" role="status">Loading…</p><button id="rooms" aria-expanded="false" aria-controls="menu">Choose a room</button>
-<nav id="menu" aria-label="Rooms" hidden></nav></div>
-<div id="bar"><button id="slides" aria-pressed="false" hidden>Close partition</button><button id="closed" aria-pressed="false" hidden>Close curtains</button><button id="pic" aria-pressed="false">Realistic render</button></div>
+<div id="open"><h1>Villa 26</h1><div id="wait"><p id="load" role="status"><span>Loading the villa</span><span id="pct">0%</span></p><div id="line"><i></i></div></div>
+<button type="button" class="go" id="door" hidden>Walk in <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button><button type="button" class="go" id="see" hidden>See the floors <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg></button></div>
+<div id="near" aria-hidden="true"></div>
+<div id="bar" hidden><div id="head"><p id="floor"></p><h2 id="place" aria-live="polite"></h2></div><div id="ang"></div><p id="msg" role="status"></p>
+<div id="sw"><button type="button" id="closed" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M5 4c0 7-.5 11-2 16h6c1-5 1-9 1-16M19 4c0 7 .5 11 2 16h-6c-1-5-1-9-1-16"/></svg><span></span></button><button type="button" id="slides" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></svg><span></span></button><button type="button" id="pic" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3zM3 16l5-5 4 4 3-3 6 5"/></svg><span></span></button></div></div>
+<button type="button" id="rooms" aria-expanded="false" aria-controls="menu" hidden><b><i id="level"></i><i class="north"><svg viewBox="0 0 44 44" role="img" aria-label="North arrow"><g><path d="M22 35V17"/><path d="M22 11l5 10-5-2.6-5 2.6z"/><text x="22" y="9"></text></g></svg></i></b><canvas id="map" aria-hidden="true"></canvas><span>See all floors <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg></span></button>
+<nav id="menu" aria-label="Floors and rooms" hidden><p id="tip">Choose a room to go there.</p><div id="pins"></div><div id="tabs"></div><i class="north"><svg viewBox="0 0 44 44" role="img" aria-label="North arrow"><g><path d="M22 35V17"/><path d="M22 11l5 10-5-2.6-5 2.6z"/><text x="22" y="9"></text></g></svg></i><button type="button" id="shut">Close <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></nav>
+<div id="thin" hidden></div>
 <script src="house.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module">
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
-let gl; try { gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { $('msg').textContent = 'This browser cannot show 3D. Try Chrome or Safari on a newer device.'; throw e; }
-const phone = Math.min(screen.width, screen.height) < 600;
-gl.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); gl.toneMapping = THREE.NoToneMapping; document.body.prepend(gl.domElement); gl.domElement.setAttribute('aria-label', '3D view of NS Villa');
-const V = '?v=' + Date.parse(document.lastModified);                       // new version, new addresses: a browser never mixes old pictures with a new model
-const again = (f, n = 5) => f().catch(e => { if (n < 2) throw e; return new Promise(r => setTimeout(r, 400 * (6 - n) + Math.random() * 400)).then(() => again(f, n - 1)); });      // web servers drop a file now and then when many load at once
-const get = u => again(() => fetch(u + V).then(r => { if (!r.ok) throw Error(u); return r.json(); })), fail = e => { console.error(e); $('msg').textContent = 'Something did not load. Trying again.'; };
-const [ZONES, VIEWS] = await Promise.all([get('zones.json'), get('views.json')]).catch(e => { fail(e); throw e; });
-const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root); {              // hazy sky, the same above and below the horizon so the polished floor reflects it too
-  const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), s = g.createLinearGradient(0, 0, 0, 256); [[0, '#a9c4e2'], [.3, '#bdd2e8'], [.5, '#dfe7ee'], [.7, '#bdd2e8'], [1, '#a9c4e2']].forEach(k => s.addColorStop(...k)); g.fillStyle = s; g.fillRect(0, 0, 4, 256);
-  scene.background = new THREE.CanvasTexture(c); scene.background.mapping = THREE.EquirectangularReflectionMapping; scene.background.colorSpace = THREE.SRGBColorSpace;
-}
-const cam = new THREE.PerspectiveCamera(60, 1, .05, 90), maxAn = gl.capabilities.getMaxAnisotropy();
-
-// ---------- reflections: the villa is drawn once more upside down below the floor you stand on, and polished floors show that picture, more of it the flatter you look
-const mir = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: phone ? 0 : 2 }), U = { tR: { value: mir.texture }, res: { value: new THREE.Vector2() } };
-const floorMat = (map, wood, h) => new THREE.ShaderMaterial({ uniforms: { map: { value: map }, ...U, on: { value: 0 }, wood: { value: wood ? 1 : 0 } }, userData: { h },
-  vertexShader: 'varying vec2 u; varying vec3 w; void main() { u = uv; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-  fragmentShader: `uniform sampler2D map, tR; uniform vec2 res; uniform float on, wood; varying vec2 u; varying vec3 w;
-  void main() { vec3 c = texture2D(map, u).rgb; float g = 1. - clamp(normalize(cameraPosition - w).y, 0., 1.), f = on * mix(min(.75, .05 + .95 * pow(g, 5.)), min(.4, .03 + .6 * pow(g, 5.)), wood);
-    if (f > .002) c = mix(c, texture2D(tR, gl_FragCoord.xy / res, wood * 3.5).rgb, f); gl_FragColor = vec4(c, 1.);
-#include <colorspace_fragment>
-  }` });
-const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
-function reflect(h) {
-  const hid = []; let any = false; root.traverseVisible(o => { if (o.material?.userData?.h !== undefined) { const m = Math.abs(o.material.userData.h - h) < .05; o.material.uniforms.on.value = m ? 1 : 0; if (m) { any = true; hid.push(o); } } else if (/^rug/.test(o.name)) hid.push(o); });
-  if (!any) return; hid.forEach(o => o.visible = false); root.scale.y = -1; root.position.y = 2 * h; root.updateMatrixWorld(true); cut.constant = h; gl.clippingPlanes = [cut];
-  gl.setRenderTarget(mir); gl.render(scene, cam); gl.setRenderTarget(null); gl.clippingPlanes = []; root.scale.y = 1; root.position.y = 0; root.updateMatrixWorld(true); hid.forEach(o => o.visible = true);
-}
-
-// ---------- rooms load when you are near them: sharp pictures where you are, half-size ones next door
-const gltf = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), Z = {}, doors = [];
-const SHINE = { hard: .3, strip: .3, river: .25, stair: .2 }, TWO = /^(plant|thin|curtain|closed|glow|trees)/, BRIGHT = { led: 10, glow: 3, curtain: 2.2 };
-const tex = (zone, name, big) => again(() => img.loadAsync(`${zone}/${big ? '' : 'phone/'}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
-let busy = 0, done = 0; const tick = n => { if (n > 0) busy += n; else done -= n; if (done >= busy) busy = done = 0; say(); };
-function load(zone) {
-  if (Z[zone]) return Z[zone].ready; const z = Z[zone] = { big: false, pics: [], env: [], root: null };
-  tick(1); z.ready = Promise.all([again(() => gltf.loadAsync(zone + '/room.glb' + V)), get(zone + '/doors.json')]).then(async ([g, dj]) => {
-    z.root = g.scene; const jobs = []; g.scene.updateMatrixWorld(true);
-    const meshes = []; g.scene.traverse(o => o.isMesh && meshes.push(o)); const texOf = {};
-    for (const o of meshes) {
-      let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = p.name, base = name.replace(/\d+$/, ''); o.name = name;
-      if (base === 'led') { o.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0' }); continue; }
-      if (base === 'glass') { o.material = new THREE.MeshStandardMaterial({ color: '#cfdcd8', transparent: true, opacity: .1, roughness: .05, metalness: .2, depthWrite: false }); z.env.push(o); continue; }
-      if (base === 'metal') { z.env.push(o); continue; }
-      const file = base === 'door' ? 'doors' : base === 'slide' ? 'slides' : name;
-      z.pics.push({ o, file }); tick(1); jobs.push((texOf[file] ||= tex(zone, file, false)).then(map => {
-        if (base === 'hall' || base === 'floor') { o.geometry.computeBoundingBox(); o.material = floorMat(map, base === 'floor', o.geometry.boundingBox.max.y + (o.parent?.position.y || 0) < 2.3 && zone === 'service' ? 0 : ZH(zone)); }
-        else if (base === 'trees') o.material = new THREE.MeshBasicMaterial({ map, side: 2, alphaTest: .35, alphaToCoverage: true });
-        else if (SHINE[base]) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }); z.env.push(o); }
-        else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0, transparent: base === 'slide' || base === 'closed', opacity: base === 'slide' ? .92 : base === 'closed' ? .86 : 1 });
-        tick(-1);
-      }));
-      if (base === 'slide') { p.userData.i = +name.slice(5); p.visible = false; (z.slides ||= []).push(p); } if (base === 'closed') { p.visible = false; z.closed = p; }
-      const d = dj.find(d => d.name === name); if (d) doors.push({ ...d, o: p, a: 0 });
-    }
-    await Promise.all(jobs); root.add(g.scene); shoot(zone); apply(); tick(-1);
-  }).catch(e => { if (z.root) drop(zone); else delete Z[zone]; busy = done = 0; fail(e); setTimeout(() => { if (here === zone) { here = ''; enter(zone); } }, 3000); }); return z.ready;      // room failed: start it over
-}
-const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
-async function sharp(zone, big) {                                                   // swap pictures one by one so walking stays smooth
-  const z = Z[zone]; if (phone || !z || z.big === big) return; z.big = big; await z.ready; const files = [...new Set(z.pics.map(p => p.file))].filter(f => f !== 'trees');
-  for (const f of files) { if (z.big !== big) return; const t = await tex(zone, f, big).catch(fail); if (!t) return; for (const { o, file } of z.pics) if (file === f) { const m = o.material, old = m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map; if (m.uniforms) m.uniforms.map.value = t; else if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old.dispose(); } }
-}
-function drop(zone) { const z = Z[zone]; if (!z?.root) return; root.remove(z.root); z.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; (m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map)?.dispose(); m.dispose(); } }); z.rt?.dispose(); for (let i = doors.length; i--;) if (doors[i].zone === zone) doors.splice(i, 1); delete Z[zone]; }
-const pm = new THREE.PMREMGenerator(gl);
-function shoot(zone) {                                                              // photograph the room once from its middle; metal and polished things reflect that
-  const z = Z[zone], live = z.env.filter(o => o.material.metalness > .5 || /^glass/.test(o.name)); live.forEach(o => o.visible = false); const e = ZONES[zone].eye, others = root.children.filter(c => c !== z.root && c !== Z.outside?.root); others.forEach(c => c.visible = false);
-  const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.05, 60, rt); cc.position.set(e[0], e[2], e[1]); scene.add(cc);
-  const lamps = []; z.root.traverse(o => { const k = o.isMesh && BRIGHT[o.name.replace(/\d+$/, '')]; if (k && o.material.color) lamps.push([o.material.color, o.material.color.clone(), k]); }); lamps.forEach(([c, , k]) => c.multiplyScalar(k)); cc.update(gl, scene); lamps.forEach(([c, old]) => c.copy(old));   // real lamps are far brighter than a picture can hold, which is what makes metal sparkle
-  z.rt = pm.fromCubemap(rt.texture); rt.dispose(); scene.remove(cc); others.forEach(c => c.visible = true); live.forEach(o => o.visible = true);
-  z.env.forEach(o => { o.material.envMap = z.rt.texture; o.material.envMapIntensity = o.material.metalness > .5 ? 1.25 : /^metal/.test(o.name) ? .2 : .5; o.material.needsUpdate = true; });
-}
-let here = null;
-const zoneAt = (x, y, z) => { for (const k in ZONES) for (const b of ZONES[k].boxes) if (x > b[0] && x < b[3] && y > b[1] && y < b[4] && z > b[2] && z < b[5]) return k; return 'outside'; };
-function enter(k) {
-  if (k === here) return; here = k; const want = new Set([k, 'outside', ...(k === 'outside' ? (phone ? ['main'] : Object.keys(ZONES)) : ZONES[k].near)]);
-  load(k).then(() => { if (here !== k || !Z[k]) return; sharp(k, true); for (const n of want) load(n); }); for (const n in Z) if (n !== k) sharp(n, false); if (phone) for (const n in Z) if (!want.has(n)) drop(n);
-}
-
-// ---------- walking: only walls stop you; the eye is high enough to pass over furniture. Doors open as you come near
-const EYE = 1.9, me = { x: 0, y: 0, z: 0 }; let eye = EYE, zoom = 1, yaw = 0, pitch = 0, goal = null, down = null, cur = 'front', pic = false, at = true; const keys = new Set(), sw = { slides: false, closed: false };
-const LEVEL = [0, 3900, 7500];
-function view(k) { const v = VIEWS[k]; cur = k; me.x = v.at[0] * 1000; me.y = v.at[1] * 1000; me.z = LEVEL[v.floor] - (k === 'terrace' ? 75 : k === 'front' ? 290 : 0); eye = me.z / 1000 + EYE; yaw = v.at[2]; pitch = v.at[3]; goal = null; zoom = 1; size(); enter(v.zone); at = true; show(); }
-const FLOORS = ['Outside', 'Ground floor', 'First floor', 'Second floor'];
-$('menu').innerHTML = FLOORS.map((f, i) => `<div><h2>${f}</h2>${Object.entries(VIEWS).filter(([, v]) => (v.zone === 'outside' ? 0 : v.floor + 1) === i).map(([k, v]) => `<button data-v="${k}">${v.name}</button>`).join('')}</div>`).join('');
-$('menu').querySelectorAll('button').forEach(b => b.onclick = () => { menu(false); view(b.dataset.v); });
-function menu(on) { $('menu').hidden = !on; $('rooms').setAttribute('aria-expanded', on); if (on) $('menu').querySelector('[aria-current=true]')?.focus(); }
-$('rooms').onclick = () => menu($('menu').hidden); addEventListener('keydown', e => { if (e.key === 'Escape' && !$('menu').hidden) { menu(false); $('rooms').focus(); } });
-function say() { const n = busy && Math.round(done / busy * 100); $('msg').textContent = busy && !Z[here]?.root?.parent ? `Loading ${n}%` : pic ? innerWidth < innerHeight ? 'Realistic render. Turn the phone sideways to see it larger.' : 'Realistic render from the same spot. It is a still picture, so you cannot walk in it.' : HINT; }
-function show() {
-  $('place').textContent = pic || at ? VIEWS[cur].name : nameHere(); document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-current', at && b.dataset.v === cur)); $('pic').setAttribute('aria-pressed', pic); $('pic').textContent = pic ? 'Back to 3D' : innerWidth < 700 ? 'Render' : 'Realistic render';
-  if (pic) { $('still').src = `stills/blender-${cur}.webp${V}`; $('still').alt = 'Realistic render: ' + VIEWS[cur].name; } $('still').hidden = !pic; for (const k in sw) $(k).hidden = pic || here !== 'main'; say();
-}
-function nameHere() { const f = me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0, r = HOUSE.rooms.find(r => r.f === f && me.x >= r.r[0] && me.x <= r.r[2] && me.y >= r.r[1] && me.y <= r.r[3]); return r ? ({ Living: 'Living room', Drawing: 'Drawing room', Puja: 'Prayer room' })[r.name] || r.name : here === 'outside' ? 'Outside' : me.x > 4900 && me.x < 7350 && me.y < 4650 ? 'Stairs' : ZONES[here]?.name || 'NS Villa'; }
-function apply() { const m = Z.main; if (m) { if (m.closed) m.closed.visible = sw.closed; } $('slides').textContent = (sw.slides ? 'Open' : 'Close') + ' partition'; $('closed').textContent = (sw.closed ? 'Open' : 'Close') + ' curtains'; for (const k in sw) $(k).setAttribute('aria-pressed', sw[k]); }
-for (const k in sw) $(k).onclick = () => { sw[k] = !sw[k]; apply(); };
-fetch('stills/blender-back.webp', { method: 'HEAD' }).then(r => { $('pic').hidden = !r.ok; });      // no button until the pictures are rendered
-$('pic').onclick = () => { if (!pic) cur = nearest(); pic = !pic; sw.slides = sw.closed = false; apply(); menu(false); view(cur); };
-const nearest = () => Object.entries(VIEWS).map(([k, v]) => { const t = Math.atan2(Math.sin(v.at[2] - yaw), Math.cos(v.at[2] - yaw)); return [(v.zone === here ? 0 : 20) + Math.abs(LEVEL[v.floor] - me.z) / 400 + Math.hypot(v.at[0] - me.x / 1000, v.at[1] - me.y / 1000) + Math.abs(t), k]; }).sort((a, b) => a[0] - b[0])[0][1];
-const MOVE = { ArrowUp: [1, 0], KeyW: [1, 0], ArrowDown: [-1, 0], KeyS: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
-addEventListener('keydown', e => { if (!$('menu').hidden || pic) return; if ((MOVE[e.code] || /Arrow(Left|Right)/.test(e.code)) && !e.metaKey && !e.ctrlKey) { keys.add(e.code); goal = null; e.preventDefault(); } });
-addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-const el = gl.domElement, ray = new THREE.Raycaster();
-el.addEventListener('pointerdown', e => { menu(false); down = { x: e.clientX, y: e.clientY, far: 0 }; el.setPointerCapture(e.pointerId); });
-el.addEventListener('pointermove', e => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; down.far += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; yaw += dx * .004; pitch = Math.max(-1.3, Math.min(1.3, pitch + dy * .004)); });
-el.addEventListener('pointercancel', () => down = null);
-addEventListener('wheel', e => { if (e.target.closest?.('#menu')) return; e.preventDefault(); zoom = Math.max(.35, Math.min(1.25, zoom * Math.exp(e.deltaY * .002))); size(); }, { passive: false });   // scroll or pinch looks closer instead of scaling the page
-el.addEventListener('pointerup', e => { if (!down) return; const tap = down.far < 8; down = null; if (!tap) return; ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); const h = ray.intersectObject(root, true).find(h => !/^(glass|trees|curtain|closed)/.test(h.object.name) && h.object.visible && h.object.parent.visible); if (h) goal = { x: h.point.x * 1000, y: h.point.z * 1000, d: 1e9, t: 0 }; });
-function size() { gl.setSize(innerWidth, innerHeight); const p = gl.getPixelRatio(); U.res.value.set(innerWidth * p, innerHeight * p); mir.setSize(innerWidth * p * .6 | 0, innerHeight * p * .6 | 0); cam.aspect = innerWidth / innerHeight; cam.fov = (innerWidth < innerHeight ? 78 : 62) * zoom; cam.updateProjectionMatrix(); } addEventListener('resize', size);
-function step(dx, dy) { const ox = me.x, oy = me.y, oz = me.z; HOUSE.step(me, dx, dy); if (!isFinite(me.z) || sw.slides && here === 'main' && me.z < 500 && me.x > 9700 && (oy - 5980) * (me.y - 5980) <= 0) Object.assign(me, { x: ox, y: oy, z: oz }); return Math.hypot(me.x - ox, me.y - oy); }
-let last = performance.now(), part = 0;
-function frame(t) {
-  const dt = Math.max(0, Math.min(.05, (t - last) / 1000)); last = t; if (keys.has('ArrowLeft')) yaw += 1.6 * dt; if (keys.has('ArrowRight')) yaw -= 1.6 * dt;
-  let f = 0, s = 0; for (const k of keys) if (MOVE[k]) { f += MOVE[k][0]; s += MOVE[k][1]; }
-  let dx = -Math.sin(yaw) * f + Math.cos(yaw) * s, dy = -Math.cos(yaw) * f - Math.sin(yaw) * s; if (goal) { dx = goal.x - me.x; dy = goal.y - me.y; if (Math.hypot(dx, dy) < 60) goal = null; }
-  const l = Math.hypot(dx, dy); if (l > 0) { const d = Math.min(2100 * dt, goal ? l : 1e9), m = step(dx / l * d, dy / l * d); if (goal) { const r = Math.hypot(goal.x - me.x, goal.y - me.y); goal.t = r < goal.d - 1 ? 0 : goal.t + dt; goal.d = Math.min(goal.d, r); if (goal.t > .5) goal = null; } const k = zoneAt(me.x / 1000, me.y / 1000, me.z / 1000 + 1.2); if (k !== here) { enter(k); } if (m > 0) { at = false; const n = nameHere(); if (!pic && $('place').textContent !== n) show(); } }
-  eye += (me.z / 1000 + EYE - eye) * Math.min(1, dt * 9); cam.position.set(me.x / 1000, eye, me.y / 1000); cam.rotation.set(pitch, yaw, 0, 'YXZ');
-  for (const d of doors) {                                                          // each leaf turns away from you
-    const mid = (d.hinge + d.other) / 2, px = me.x / 1000, py = me.y / 1000, [gap, along] = d.axis === 'x' ? [px - d.at, py - mid] : [py - d.at, px - mid], near = Math.abs(me.z / 1000 - d.z) < 1 && Math.abs(gap) < 1.5 && Math.abs(along) < 1.1; if (near && !d.on) d.way = gap > 0 ? -1 : 1; d.on = near;
-    const aim = near ? 1.5 * d.way * Math.sign(d.other - d.hinge) * (d.axis === 'x' ? 1 : -1) : 0; d.a += (aim - d.a) * Math.min(1, dt * 5); d.o.rotation.y = d.a;
-  }
-  const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / 1.6); const e = part * part * (3 - 2 * part); for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }
-  if (!pic) { reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); gl.render(scene, cam); }
-}
-size(); view('front'); gl.setAnimationLoop(frame);
-window.room = { view, me, gl, scene, root, Z, sw, doors, apply, frame, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
-</script></body></html>
+<script type="module" src="walk.js"></script>
+</body></html>

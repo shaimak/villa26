@@ -1,0 +1,239 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
+const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
+let gl; try { gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { note('This browser cannot show 3D. Try Chrome or Safari on a newer device.'); throw e; }
+const phone = Math.min(screen.width, screen.height) < 600;
+gl.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); gl.toneMapping = THREE.NoToneMapping; document.body.prepend(gl.domElement); gl.domElement.className = 'view'; gl.domElement.setAttribute('aria-label', '3D view of Villa 26');
+const V = '?v=' + Date.parse(document.lastModified);                       // new version, new addresses: a browser never mixes old pictures with a new model
+const again = (f, n = 5) => f().catch(e => { if (n < 2) throw e; return new Promise(r => setTimeout(r, 400 * (6 - n) + Math.random() * 400)).then(() => again(f, n - 1)); });      // web servers drop a file now and then when many load at once
+const get = u => again(() => fetch(u + V).then(r => { if (!r.ok) throw Error(u); return r.json(); })), fail = e => { console.error(e); note('Something did not load. Trying again.'); };
+const [ZONES, VIEWS] = await Promise.all([get('zones.json'), get('views.json')]).catch(e => { fail(e); throw e; });
+const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root); {              // hazy sky, the same above and below the horizon so the polished floor reflects it too
+  const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), s = g.createLinearGradient(0, 0, 0, 256); [[0, '#a9c4e2'], [.3, '#bdd2e8'], [.5, '#dfe7ee'], [.7, '#bdd2e8'], [1, '#a9c4e2']].forEach(k => s.addColorStop(...k)); g.fillStyle = s; g.fillRect(0, 0, 4, 256);
+  scene.background = new THREE.CanvasTexture(c); scene.background.mapping = THREE.EquirectangularReflectionMapping; scene.background.colorSpace = THREE.SRGBColorSpace;
+}
+const SKY = scene.background, PAPER = new THREE.Color('#f3f4f3');
+const cam = new THREE.PerspectiveCamera(60, 1, .05, 90), maxAn = gl.capabilities.getMaxAnisotropy();
+
+// ---------- reflections: the villa is drawn once more upside down below the floor you stand on, and polished floors show that picture, more of it the flatter you look
+const mir = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: phone ? 0 : 2 }), U = { tR: { value: mir.texture }, res: { value: new THREE.Vector2() } };
+const floorMat = (map, wood, h) => new THREE.ShaderMaterial({ uniforms: { map: { value: map }, ...U, on: { value: 0 }, wood: { value: wood ? 1 : 0 } }, userData: { h },
+  clipping: true, vertexShader: `varying vec2 u; varying vec3 w;
+#include <clipping_planes_pars_vertex>
+  void main() { u = uv; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; vec4 mvPosition = viewMatrix * p; gl_Position = projectionMatrix * mvPosition;
+#include <clipping_planes_vertex>
+  }`,
+  fragmentShader: `uniform sampler2D map, tR; uniform vec2 res; uniform float on, wood; varying vec2 u; varying vec3 w;
+#include <clipping_planes_pars_fragment>
+  void main() {
+#include <clipping_planes_fragment>
+    vec3 c = texture2D(map, u).rgb; float g = 1. - clamp(normalize(cameraPosition - w).y, 0., 1.), f = on * mix(min(.75, .05 + .95 * pow(g, 5.)), min(.4, .03 + .6 * pow(g, 5.)), wood);
+    if (f > .002) c = mix(c, texture2D(tR, gl_FragCoord.xy / res, wood * 3.5).rgb, f); gl_FragColor = vec4(c, 1.);
+#include <colorspace_fragment>
+  }` });
+const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+function reflect(h) {
+  const hid = []; let any = false; root.traverseVisible(o => { if (o.material?.userData?.h !== undefined) { const m = Math.abs(o.material.userData.h - h) < .05; o.material.uniforms.on.value = m ? 1 : 0; if (m) { any = true; hid.push(o); } } else if (/^rug/.test(o.name)) hid.push(o); });
+  if (!any) return; hid.forEach(o => o.visible = false); root.scale.y = -1; root.position.y = 2 * h; root.updateMatrixWorld(true); cut.constant = h; gl.clippingPlanes = [cut];
+  gl.setRenderTarget(mir); gl.render(scene, cam); gl.setRenderTarget(null); gl.clippingPlanes = []; root.scale.y = 1; root.position.y = 0; root.updateMatrixWorld(true); hid.forEach(o => o.visible = true);
+}
+
+// ---------- rooms load when you are near them: sharp pictures where you are, half-size ones next door
+const gltf = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), Z = {}, doors = [];
+const SHINE = { hard: .3, strip: .3, river: .25, stair: .2 }, TWO = /^(plant|thin|curtain|closed|glow|trees)/, BRIGHT = { led: 10, glow: 3, curtain: 2.2 };
+const tex = (zone, name, big) => again(() => img.loadAsync(`${zone}/${big ? '' : 'phone/'}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
+let busy = 0, done = 0; const tick = n => { if (n > 0) busy += n; else done -= n; if (done >= busy) busy = done = 0; say(); };
+const share = k => { const z = Z[k]; return !z ? 0 : z.root?.parent ? 1 : .7 * z.glb + .28 * (z.n ? z.d / z.n : 0); };      // how much of a zone has arrived
+function load(zone) {
+  if (Z[zone]) return Z[zone].ready; const z = Z[zone] = { big: false, pics: [], env: [], shut: [], root: null, glb: 0, n: 0, d: 0 };
+  tick(1); z.ready = Promise.all([again(() => gltf.loadAsync(zone + '/room.glb' + V, e => z.glb = e.total ? e.loaded / e.total : 1 - Math.exp(-e.loaded / 9e6))), get(zone + '/doors.json')]).then(async ([g, dj]) => {
+    z.root = g.scene; const jobs = []; g.scene.updateMatrixWorld(true);
+    const meshes = []; g.scene.traverse(o => o.isMesh && meshes.push(o)); const texOf = {};
+    for (const o of meshes) {
+      let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = p.name, base = name.replace(/\d+$/, ''); o.name = name;
+      if (base === 'led') { o.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0' }); continue; }
+      if (base === 'glass') { o.material = new THREE.MeshStandardMaterial({ color: '#cfdcd8', transparent: true, opacity: .1, roughness: .05, metalness: .2, depthWrite: false }); z.env.push(o); continue; }
+      if (base === 'metal') { z.env.push(o); continue; }
+      const file = base === 'door' ? 'doors' : base === 'slide' ? 'slides' : name;
+      z.pics.push({ o, file }); tick(1); z.n++; z.glb = 1; jobs.push((texOf[file] ||= tex(zone, file, false)).then(map => {
+        if (base === 'hall' || base === 'floor') { o.geometry.computeBoundingBox(); o.material = floorMat(map, base === 'floor', o.geometry.boundingBox.max.y + (o.parent?.position.y || 0) < 2.3 && zone === 'service' ? 0 : ZH(zone)); }
+        else if (base === 'trees') o.material = new THREE.MeshBasicMaterial({ map, side: 2, alphaTest: .35, alphaToCoverage: true });
+        else if (SHINE[base]) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }); z.env.push(o); }
+        else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0, transparent: base === 'slide' || base === 'closed', opacity: base === 'slide' ? .92 : base === 'closed' ? .86 : 1 });
+        z.d++; tick(-1);
+      }));
+      if (base === 'slide') { p.userData.i = +name.slice(5); p.visible = false; (z.slides ||= []).push(p); } if (base === 'closed') { p.visible = false; z.shut.push(p); }
+      const d = dj.find(d => d.name === name); if (d) doors.push({ ...d, o: p, a: 0 });
+    }
+    await Promise.all(jobs); root.add(g.scene); shoot(zone); apply(); tick(-1);
+  }).catch(e => { if (z.root) drop(zone); else delete Z[zone]; busy = done = 0; fail(e); setTimeout(() => { if (here === zone) { here = ''; enter(zone); } }, 3000); }); return z.ready;      // room failed: start it over
+}
+const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
+async function sharp(zone, big) {                                                   // swap pictures one by one so walking stays smooth
+  const z = Z[zone]; if (phone || !z || z.big === big) return; z.big = big; await z.ready; const files = [...new Set(z.pics.map(p => p.file))].filter(f => f !== 'trees');
+  for (const f of files) { if (z.big !== big) return; const t = await tex(zone, f, big).catch(fail); if (!t) return; for (const { o, file } of z.pics) if (file === f) { const m = o.material, old = m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map; if (m.uniforms) m.uniforms.map.value = t; else if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old.dispose(); } }
+}
+function drop(zone) { const z = Z[zone]; if (!z?.root) return; root.remove(z.root); z.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; (m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map)?.dispose(); m.dispose(); } }); z.rt?.dispose(); for (let i = doors.length; i--;) if (doors[i].zone === zone) doors.splice(i, 1); delete Z[zone]; }
+const pm = new THREE.PMREMGenerator(gl);
+function shoot(zone) {                                                              // photograph the room once from its middle; metal and polished things reflect that
+  const z = Z[zone], live = z.env.filter(o => o.material.metalness > .5 || /^glass/.test(o.name)); live.forEach(o => o.visible = false); const e = ZONES[zone].eye, others = root.children.filter(c => c !== z.root && c !== Z.outside?.root); others.forEach(c => c.visible = false);
+  const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.05, 60, rt); cc.position.set(e[0], e[2], e[1]); scene.add(cc);
+  const lamps = []; z.root.traverse(o => { const k = o.isMesh && BRIGHT[o.name.replace(/\d+$/, '')]; if (k && o.material.color) lamps.push([o.material.color, o.material.color.clone(), k]); }); lamps.forEach(([c, , k]) => c.multiplyScalar(k)); cc.update(gl, scene); lamps.forEach(([c, old]) => c.copy(old));   // real lamps are far brighter than a picture can hold, which is what makes metal sparkle
+  z.rt = pm.fromCubemap(rt.texture); rt.dispose(); scene.remove(cc); others.forEach(c => c.visible = true); live.forEach(o => o.visible = true);
+  z.env.forEach(o => { o.material.envMap = z.rt.texture; o.material.envMapIntensity = o.material.metalness > .5 ? 1.25 : /^metal/.test(o.name) ? .2 : .5; o.material.needsUpdate = true; });
+}
+let here = null;
+const zoneAt = (x, y, z) => { for (const k in ZONES) for (const b of ZONES[k].boxes) if (x > b[0] && x < b[3] && y > b[1] && y < b[4] && z > b[2] && z < b[5]) return k; return 'outside'; };
+function enter(k) {
+  if (k === here) return; here = k; const want = new Set([k, 'outside', ...(k === 'outside' ? (phone ? ['main'] : Object.keys(ZONES)) : ZONES[k].near)]);
+  load(k).then(() => k === 'outside' && load('main')).then(() => { if (here !== k || !Z[k]) return; sharp(k, true); for (const n of want) load(n); }); for (const n in Z) if (n !== k) sharp(n, false); if (phone && !H.on) for (const n in Z) if (!want.has(n)) drop(n);
+}
+
+// ---------- walking: only walls stop you; the eye is high enough to pass over furniture. Doors open as you come near
+const EYE = 1.9, me = { x: 0, y: 0, z: 0 }; let eye = EYE, zoom = 1, yaw = 0, pitch = 0, goal = null, down = null, cur = 'front', pic = false, at = true; const keys = new Set(), sw = { slides: false, closed: false };
+const LEVEL = [0, 3900, 7500];
+const SPOT = { back: [12.7, 5.45, 0, .09], front: [5.5, 28.2, -.2, .12] };      // starting spots on foot that differ from where the render was taken: inside the living room itself, and clear of the tree in front
+function view(k) { const v = VIEWS[k], q = SPOT[k] || v.at; cur = k; stand(q[0] * 1000, q[1] * 1000, LEVEL[v.floor] - (k === 'terrace' ? 75 : k === 'front' ? 290 : 0), q[2], q[3], v.zone); at = true; show(); }
+function stand(x, y, z, a, p, zone) { Object.assign(me, { x, y, z }); eye = z / 1000 + EYE; yaw = a; pitch = p; goal = null; trip = []; zoom = 1; size(); if (!Z[zone]) here = null; enter(zone); at = false; }
+const FLOORS = ['Ground floor', 'First floor', 'Second floor'], NAMES = { Living: 'Living room', Drawing: 'Drawing room', Puja: 'Puja room', Powder: 'Powder room', 'Powder (second floor)': 'Powder room' }, named = n => NAMES[n] || n.replace('toilet', 'bathroom');
+const group = k => VIEWS[k].name.split(',')[0], ROOMS = HOUSE.rooms.filter(r => r.name !== 'Front door').concat({ name: 'Stairs', f: 0, r: [4900, 100, 7350, 5700] }).map(r => ({ ...r, name: named(r.name), v: Object.keys(VIEWS).filter(k => group(k) === named(r.name) && VIEWS[k].floor === r.f) }));
+function say() { const n = busy && Math.round(done / busy * 100), w = busy && !Z[here]?.root?.parent; $('msg').textContent = w ? `Loading this room, ${n}%` : pic ? innerWidth < innerHeight ? 'Realistic render. Turn the phone sideways to see it larger.' : 'Realistic render, a still picture from this spot.' : HINT; $('thin').hidden = !w || started < 1; $('thin').style.transform = `scaleX(${n / 100})`; if (w && innerWidth < 1181) $('floor').textContent = `Loading, ${n}%`; else if (started) $('floor').textContent = 'Facing ' + facing(); }
+const storey = () => me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0;
+function show() {
+  const name = pic || at ? group(cur) : nameHere(), like = Object.keys(VIEWS).filter(k => group(k) === name && (VIEWS[k].zone === here));
+  $('place').textContent = name; $('rooms').setAttribute('aria-label', 'See all floors. You are here: ' + name); document.querySelectorAll('#ang button').forEach(b => { b.hidden = like.length < 2 || !like.includes(b.dataset.v); b.setAttribute('aria-current', at && b.dataset.v === cur); }); document.querySelectorAll('#pins button').forEach(b => b.setAttribute('aria-current', b.textContent === name && +b.dataset.f === storey()));
+  $('pic').setAttribute('aria-pressed', pic); $('pic').lastChild.textContent = pic ? 'Back to 3D' : innerWidth < 861 ? 'Render' : 'Realistic render'; if (pic) { $('still').src = `stills/blender-${cur}.webp${V}`; $('still').alt = 'Realistic render: ' + VIEWS[cur].name; } $('still').hidden = !pic; apply(); say();
+}
+function nameHere() { const f = me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0, r = HOUSE.rooms.find(r => r.f === f && me.x >= r.r[0] && me.x <= r.r[2] && me.y >= r.r[1] && me.y <= r.r[3]); return r && r.name !== 'Front door' ? named(r.name) : here === 'outside' ? me.y > 20600 ? 'Lane' : me.y < 0 ? 'Back yard' : me.x < 0 && me.y < 14400 ? 'Side alley' : me.x > 15900 ? 'Garden' : me.x < 7000 ? 'Car park' : 'Entrance' : me.x > 4900 && me.x < 7350 && me.y < 4650 ? 'Stairs' : ZONES[here]?.name || 'Villa 26'; }
+function apply() {      // a switch belongs to the house, so rooms that load later follow it too
+  for (const k in Z) for (const c of Z[k].shut) c.visible = sw.closed; $('slides').lastChild.textContent = (sw.slides ? 'Open' : 'Close') + ' partition'; $('closed').lastChild.textContent = (sw.closed ? 'Open' : 'Close') + ' curtains';
+  $('slides').hidden = pic || here !== 'main'; $('closed').hidden = pic || !Z[here]?.shut.length; for (const k in sw) $(k).setAttribute('aria-pressed', sw[k]);
+}
+for (const k in sw) $(k).onclick = () => { sw[k] = !sw[k]; if (k === 'slides' && sw[k] && here === 'main' && me.x > 9700 && me.y > 5980 && me.y < 8000 && Math.abs(yaw) < .8) me.y = 5300; apply(); };      // stay on the living room side when the partition closes in front of you
+fetch('stills/blender-back.webp', { method: 'HEAD' }).then(r => { $('pic').hidden = !r.ok; });      // no button until the pictures are rendered
+$('pic').onclick = () => { if (!pic) cur = nearest(); pic = !pic; sw.slides = sw.closed = false; view(cur); };
+const nearest = () => Object.entries(VIEWS).map(([k, v]) => { const t = Math.atan2(Math.sin(v.at[2] - yaw), Math.cos(v.at[2] - yaw)); return [(v.zone === here ? 0 : 20) + Math.abs(LEVEL[v.floor] - me.z) / 400 + Math.hypot(v.at[0] - me.x / 1000, v.at[1] - me.y / 1000) + Math.abs(t), k]; }).sort((a, b) => a[0] - b[0])[0][1];
+const MOVE = { ArrowUp: [1, 0], KeyW: [1, 0], ArrowDown: [-1, 0], KeyS: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
+addEventListener('keydown', e => { if (H.on || pic) return; if ((MOVE[e.code] || /Arrow(Left|Right)/.test(e.code)) && !e.metaKey && !e.ctrlKey) { keys.add(e.code); goal = null; trip = []; begin(); e.preventDefault(); } });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+const el = gl.domElement, ray = new THREE.Raycaster();
+const pts = new Map(); let gap = 0; const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }, near = f => { if (H.on) H.dist = clamp(H.dist * f, .35, 1.3); else { zoom = clamp(zoom * f, .35, 1.25); size(); } };
+el.addEventListener('pointerdown', e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); el.setPointerCapture?.(e.pointerId); document.body.classList.add('drag'); if (pts.size > 1) { gap = spread(); down = null; } else down = { x: e.clientX, y: e.clientY, far: 0 }; });
+el.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY; if (pts.size > 1) { const g = spread(); near(gap / g); gap = g; return; } if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; down.far += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (trip.length) return; if (H.on) { H.az -= dx * .005; H.el = clamp(H.el + dy * .004, .5, 1.5); } else { yaw += dx * .004; pitch = clamp(pitch + dy * .004, -1.3, 1.3); } });
+const lift = e => { pts.delete(e.pointerId); if (!pts.size) document.body.classList.remove('drag'); }; el.addEventListener('pointercancel', e => { lift(e); down = null; });
+addEventListener('wheel', e => { e.preventDefault(); near(Math.exp(e.deltaY * .002)); }, { passive: false });   // scroll or pinch looks closer instead of scaling the page
+el.addEventListener('pointerup', e => {
+  lift(e); if (!down) return; const tap = down.far < 8; down = null; if (!tap) return; ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam);
+  if (H.on) { const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -LEVEL[H.f] / 1000), new THREE.Vector3()), r = p && ROOMS.find(r => r.f === H.f && p.x * 1000 > r.r[0] && p.x * 1000 < r.r[2] && p.z * 1000 > r.r[1] && p.z * 1000 < r.r[3]); if (r && H.k > .95) into(r); return; }
+  if (trip.length || drawn < 1) return; const h = ray.intersectObject(root, true).find(h => !/^(glass|trees|curtain|closed)/.test(h.object.name) && h.object.visible && h.object.parent.visible); if (h) { goal = { x: h.point.x * 1000, y: h.point.z * 1000, d: 1e9, t: 0 }; begin(); } });
+function size() { gl.setSize(innerWidth, innerHeight); const p = gl.getPixelRatio(); U.res.value.set(innerWidth * p, innerHeight * p); mir.setSize(innerWidth * p * .6 | 0, innerHeight * p * .6 | 0); cam.aspect = innerWidth / innerHeight; cam.fov = (innerWidth < innerHeight ? 78 : 62) * zoom; cam.updateProjectionMatrix(); H.move = true; } addEventListener('resize', size);
+function step(dx, dy) { const ox = me.x, oy = me.y, oz = me.z; HOUSE.step(me, dx, dy); if (!isFinite(me.z) || sw.slides && here === 'main' && me.z < 500 && me.x > 9700 && (oy - 5980) * (me.y - 5980) <= 0) Object.assign(me, { x: ox, y: oy, z: oz }); return Math.hypot(me.x - ox, me.y - oy); }
+
+// ---------- the drawing: the villa's own measurements as lines on paper. It is what you see while something is loading
+const CUT = 2.35, ink = new THREE.Scene(), caps = []; ink.background = PAPER;
+const flat = (pos, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return new (mat.isLineBasicMaterial ? THREE.LineSegments : THREE.Mesh)(g, mat); };
+const LINE = new THREE.LineBasicMaterial({ color: '#1d2326' }), FINE = new THREE.LineBasicMaterial({ color: '#1d2326', transparent: true, opacity: .3 }), FACE = new THREE.MeshBasicMaterial({ color: PAPER, side: 2, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), SLATE = new THREE.MeshBasicMaterial({ color: '#39434a', side: 2 });
+const EDGE = [0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2, 6, 3, 7], SIDE = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3], WALL = /white|stone|flute|grey/;
+const INK = [0, 1, 2, 3].map(f => {
+  const line = [], fine = [], face = [], top = [], y = LEVEL[f] / 1000 + CUT - .004, lid = (a, b, c, d) => top.push(a, y, b, c, y, d, c, y, b, a, y, b, a, y, d, c, y, d);
+  for (const b of HOUSE.boxes) if (b.f === f && b.m !== 'hedge') { const c = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [i & 1 ? b.x1 : b.x0, i & 4 ? b.z1 : b.z0, i & 2 ? b.y1 : b.y0].map(v => v / 1000)); EDGE.forEach(i => (/glass|floor/.test(b.m) ? fine : line).push(...c[i])); if (b.m !== 'glass') SIDE.forEach(i => face.push(...c[i])); if (WALL.test(b.m) && b.z0 / 1000 < y && b.z1 / 1000 > y) lid(b.x0 / 1000, b.y0 / 1000, b.x1 / 1000, b.y1 / 1000); }
+  const g = new THREE.Group(); g.add(flat(face, FACE), flat(line, LINE), flat(fine, FINE)); ink.add(g); if (f < 3) { lid(7.55, 2.45, 9.35, 4.2); caps[f] = flat(top, SLATE); caps[f].visible = false; scene.add(caps[f]); } return g;       // caps close the cut walls and the lift shaft
+});
+
+// ---------- the whole house: everything above the chosen floor lifts off and you look down into the furnished rooms
+const H = { on: false, k: 0, f: 0, want: 0, open: 1, az: .27, el: .95, dist: 1, y: 0, bye: false }, floorZones = f => Object.keys(ZONES).filter(z => z !== 'outside' && ZONES[z].floor === f), whole = f => floorZones(f).every(z => Z[z]?.root?.parent);
+$('tabs').innerHTML = [2, 1, 0].map(f => `<button type="button" data-f="${f}">${FLOORS[f]}</button>`).join('') + '<button type="button" class="out" id="out">Outside</button>';
+$('pins').innerHTML = ROOMS.map((r, i) => `<button type="button" data-r="${i}" data-f="${r.f}" class="${r.v.length ? '' : 'bare'}" ${r.v[0] ? `data-v="${r.v[0]}"` : ''}>${r.name}</button>`).join('');
+$('ang').innerHTML = Object.keys(VIEWS).map(k => `<button type="button" data-v="${k}" aria-label="Stand here: ${VIEWS[k].name}" title="${VIEWS[k].name}"></button>`).join('');
+$('ang').onclick = e => { const k = e.target.dataset?.v; if (k) { pic = false; view(k); } };
+$('pins').onclick = e => { const r = e.target.dataset?.r; if (r) into(ROOMS[r]); };
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'out') { H.want = 0; view('front'); house(false); } else pick(+b.dataset.f); };
+const pins = [...document.querySelectorAll('#pins button')];
+function pick(f) { H.want = f; if (phone) for (const z in Z) if (z !== 'outside' && ZONES[z].floor !== f) drop(z); floorZones(f).forEach(load); document.querySelectorAll('#tabs [data-f]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === f)); }
+function into(r) { if (r.v.length) view(r.v[0]); else { const x = (r.r[0] + r.r[2]) / 2, y = (r.r[1] + r.r[3]) / 2, z = LEVEL[r.f]; stand(x, y, z, Math.atan2(-r.look[0], -r.look[1]), -.1, zoneAt(x / 1000, y / 1000, z / 1000 + 1.2)); show(); } house(false); }
+function house(on) {
+  if (on) { begin(); if (pic) { pic = false; show(); } H.on = true; H.bye = false; Object.assign(H, { f: H.k ? H.f : storey(), az: .27, el: .95, dist: 1 }); trip = []; goal = null; pick(H.k ? H.want : H.f); }
+  else { H.want = storey(); H.bye = true; if (!Z[here]?.root) { const h = here; here = null; enter(h); } }
+  $('menu').hidden = !on; $('rooms').hidden = $('bar').hidden = on; $('rooms').setAttribute('aria-expanded', on); $(on ? 'shut' : 'rooms').focus({ preventScroll: true });
+}
+$('rooms').onclick = $('see').onclick = () => house(true); $('shut').onclick = () => house(false); addEventListener('keydown', e => { if (e.key === 'Escape' && H.on && !H.bye) house(false); });
+const pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), t: new THREE.Vector3() }, UP = new THREE.Vector3(0, 1, 0);
+function fly(dt) {                                                                    // blends the camera between standing in a room and looking down on the house
+  if (H.bye && H.f === H.want && H.open > .99) H.on = H.bye = false;
+  const v = calm ? 99 : 1; H.k = clamp(H.k + (H.on ? 1 : -1) * v * dt / 1.7, 0, 1); H.open = clamp(H.open + (H.f === H.want ? 1 : -1) * v * dt / .55, 0, 1); if (!H.open) H.f = H.want; H.y += (LEVEL[H.f] / 1000 - H.y) * Math.min(1, dt * 6);
+  if (!H.k) { H.y = LEVEL[H.f] / 1000; if (cam.view) { cam.clearViewOffset(); size(); } return; }
+  const e = ease(H.k), tall = innerWidth < innerHeight, fov = tall ? 45 : 30, h = Math.tan(fov * Math.PI / 360), W = innerWidth, side = tall ? 0 : Math.min(260, W * .2), d = Math.max(12.2 / h, (tall ? 11.8 : 13.6) / (h * (W - side) / innerHeight)) * H.dist; pose.t.set(8.4, H.y, 9.8);
+  pose.p.set(Math.cos(H.el) * Math.sin(H.az), Math.sin(H.el), Math.cos(H.el) * Math.cos(H.az)).multiplyScalar(d).add(pose.t); pose.q.setFromRotationMatrix(pose.m.lookAt(pose.p, pose.t, UP)); H.up = (d * Math.sin(H.el) + 7) * e * ease(H.open);
+  cam.position.lerp(pose.p, e); cam.quaternion.slerp(pose.q, ease(clamp(H.k * 2.1, 0, 1)));      // turns level only near the floor, so you never look at empty air on the way
+  cam.fov = lerp((tall ? 78 : 62) * zoom, fov, e); cam.near = .05 + e * 4; cam.far = 90 + e * 160; cam.setViewOffset(W, innerHeight, -side / 2 * e, (tall ? 24 : 0) * e, W, innerHeight); cam.updateMatrixWorld();
+}
+const plane = (x, y, z, c) => new THREE.Plane(new THREE.Vector3(x, y, z), c);
+const HAZE = new THREE.Color('#c9dae9'), back = new THREE.Color();
+function drawHouse() {
+  const e = ease(H.k), m = 70 * (1 - ease(clamp(H.k * 1.5, 0, 1))), c = LEVEL[H.f] / 1000 + CUT, full = whole(H.f), plot = [plane(1, 0, 0, 1.9 + m), plane(-1, 0, 0, 20.9 + m), plane(0, 0, 1, .35 + m), plane(0, 0, -1, 20.6 + m)];      // the garden is trimmed to the plot, like a model on its base
+  root.traverseVisible(o => { if (o.material?.uniforms) o.material.uniforms.on.value = 0; }); const set = (f, land) => { for (const z in Z) if (Z[z].root) Z[z].root.visible = f(z); Z.outside?.root?.traverse(o => { if (o.isMesh) o.visible = /^(garden|trees)/.test(o.name) === land; }); };
+  scene.background = back.lerpColors(HAZE, PAPER, clamp(H.k * 2, 0, 1)); set(z => z === 'outside', true); gl.clippingPlanes = plot; gl.render(scene, cam); gl.autoClear = false; scene.background = null;      // garden first, whole; then the house up to the cut
+  set(z => z === 'outside' || ZONES[z].floor < H.f || ZONES[z].floor === H.f && full, false); caps[H.f].visible = H.up > .05; gl.clippingPlanes = [...plot, plane(0, -1, 0, c)]; gl.render(scene, cam); caps[H.f].visible = false;
+  if (!full) { ink.background = null; INK.forEach((g, f) => g.visible = f === H.f); gl.render(ink, cam); INK.forEach(g => g.visible = true); ink.background = PAPER; }
+  if (c + H.up < cam.position.y + 3 || H.k < .5) { set(() => true, false); root.position.y = H.up; gl.clippingPlanes = [...plot, plane(0, 1, 0, -c - H.up)]; gl.render(scene, cam); root.position.y = 0; root.updateMatrixWorld(true); }
+  gl.autoClear = true; gl.clippingPlanes = []; scene.background = SKY; set(() => true, true); Z.outside?.root?.traverse(o => { if (o.isMesh) o.visible = true; });
+}
+const spot = new THREE.Vector3();
+function label() { if (H.on) point(needles[1], -compass(H.az));
+  const on = H.on && !H.bye && H.k > .97 && H.open > .97; $('pins').classList.toggle('off', !on); if (!H.on) return; const n = busy && Math.round(done / busy * 100); $('tip').textContent = whole(H.f) ? 'Choose a room to go there.' : `Loading this floor, ${n}%`;
+  const m = $('menu'), o = H.bye ? 0 : clamp((H.k - .45) * 3, 0, 1); m.style.opacity = o; if (!on) return; const put = [];
+  for (const b of pins) { const r = ROOMS[b.dataset.r]; b.hidden = r.f !== H.f; if (b.hidden || !b.offsetWidth) continue; spot.set((r.r[0] + r.r[2]) / 2000, LEVEL[r.f] / 1000 + .4, (r.r[1] + r.r[3]) / 2000).project(cam); const w = b.offsetWidth / 2 + 3, h = b.offsetHeight / 2 + 3; let x = (spot.x + 1) / 2 * innerWidth, y = (1 - spot.y) / 2 * innerHeight; for (const q of put) if (Math.abs(q.x - x) < q.w + w && Math.abs(q.y - y) < q.h + h) y = q.y + q.h + h; put.push({ x, y, w, h }); b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; }
+}
+
+// ---------- the small plan: each floor photographed from straight above (tools/plans.json), your room, where you stand and which way you look
+const NORTH = 20, WIND = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];      // the plan's right-hand side points 20 degrees east of true north (satellite view)
+const map = $('map').getContext('2d'), BOX = [-1000, -1000, 22000, 21000], shots = [0, 1, 2].map(f => { const i = new Image(); i.onload = () => was = ''; i.src = `plans/floor-${f}.webp${V}`; return i; }); let was = '';
+const needles = [...document.querySelectorAll('.north g')], point = (g, deg) => { if (g.dataset.a === (g.dataset.a = deg.toFixed(0))) return; g.setAttribute('transform', `rotate(${deg} 22 22)`); g.lastChild.setAttribute('transform', `rotate(${-deg} 22 4) translate(0 -5)`); };
+const compass = a => ((Math.atan2(-Math.cos(a), -Math.sin(a)) * 180 / Math.PI + NORTH) % 360 + 360) % 360, facing = () => WIND[Math.round(compass(yaw) / 45) % 8]; needles.forEach(g => { g.lastChild.textContent = 'N'; point(g, -compass(0)); });
+function drawMap() {
+  const key = [me.x | 0, me.y | 0, storey(), yaw.toFixed(2), innerWidth, $('place').textContent].join(); if (key === was || $('rooms').hidden) return; was = key; const c = $('map'), px = c.clientWidth, r = Math.min(devicePixelRatio, 2); if (!px) { was = ''; return; } if (c.width !== px * r) c.width = c.height = px * r;
+  const f = storey(), out = here === 'outside' && !f, x0 = out ? Math.min(-16000, me.x - 3000) : -500, y0 = out ? Math.min(-7000, me.y - 3000) : -500, size = out ? Math.max(48000, me.x + 3000 - x0, me.y + 3000 - y0) : 16800, s = px * r / size, g = r / s, name = $('place').textContent;
+  $('level').textContent = out ? 'Around the villa' : FLOORS[f]; map.setTransform(1, 0, 0, 1, 0, 0); map.clearRect(0, 0, c.width, c.height); map.setTransform(s, 0, 0, s, -x0 * s, -y0 * s); map.imageSmoothingQuality = 'high'; if (out) { map.fillStyle = '#dde2e2'; map.fillRect(-9e4, 21000, 112500, 9400); map.fillRect(26000, -9e4, 10000, 18e4); map.font = `500 ${13 * g}px Hanken,Arial`; map.textAlign = 'center'; map.textBaseline = 'middle'; for (const [n, , , , a, b, c, d] of NEAR) { map.fillStyle = '#aeb8bb'; map.fillRect(a, b, c - a, d - b); map.fillStyle = '#1d2326'; const [l, t, u, v] = [Math.max(a, x0), Math.max(b, y0), Math.min(c, x0 + size), Math.min(d, y0 + size)]; if (u - l > 5000 && v - t > 3000) map.fillText(n.slice(6), (l + u) / 2, (t + v) / 2); } } if (shots[f].naturalWidth) map.drawImage(shots[f], BOX[0], BOX[1], BOX[2] - BOX[0], BOX[3] - BOX[1]);
+  const now = ROOMS.find(q => q.f === f && q.name === name); if (now) { const q = now.r; map.fillStyle = 'rgb(191 67 25/.08)'; map.strokeStyle = '#bf4319'; map.lineWidth = 2 * g; map.beginPath(); map.rect(q[0], q[1], q[2] - q[0], q[3] - q[1]); map.fill(); map.stroke(); }
+  const a = -Math.PI / 2 - yaw; map.fillStyle = 'rgb(191 67 25/.55)'; map.beginPath(); map.moveTo(me.x, me.y); map.arc(me.x, me.y, 40 * g, a - .5, a + .5); map.fill(); map.beginPath(); map.arc(me.x, me.y, 7 * g, 0, 7); map.fillStyle = '#fff'; map.fill(); map.beginPath(); map.arc(me.x, me.y, 5 * g, 0, 7); map.fillStyle = '#bf4319'; map.fill(); say();
+}
+
+// ---------- the neighbours: a name on each villa you can see from the road, the terrace or the balcony
+const NEAR = [['Villa 27', 10, 34, 4.6, -600, 33700, 18000, 46000], ['Villa 28', -13, 34, 4.6, -23600, 33700, -5000, 46000], ['Villa 29', -36, 34, 4.6, -46600, 33700, -28000, 46000], ['Villa 25', -14.5, 15, 4.6, -23100, 0, -6800, 16300], ['Villa 24', -37.5, 15, 4.6, -46100, 0, -29800, 16300], ['Villa 21', 7, -9.6, 5, -600, -24000, 15100, -9700], ['Villa 22', -16, -9.6, 5, -23600, -24000, -7900, -9700], ['Villa 23', -39, -9.6, 5, -46600, -24000, -30900, -9700]],      // builder's site plan, page 4 of the presentation
+  tags = NEAR.map(([n]) => { const p = document.createElement('p'); p.textContent = n; $('near').append(p); return p; }), solid = HOUSE.boxes.filter(b => b.m !== 'glass' && b.m !== 'hedge' && b.x1 - b.x0 + b.y1 - b.y0 > 900 && b.z1 - b.z0 > 100).map(b => new THREE.Box3(new THREE.Vector3(b.x0, b.z0, b.y0).divideScalar(1000), new THREE.Vector3(b.x1, b.z1, b.y1).divideScalar(1000))), next = NEAR.map(([, , , , a, b, c, d]) => new THREE.Box3(new THREE.Vector3(a / 1000, 0, b / 1000), new THREE.Vector3(c / 1000, 8, d / 1000))), sight = new THREE.Ray(), hitAt = new THREE.Vector3();
+function neighbours() {
+  const on = started && !H.k && !pic && (here === 'outside' || /^(Balcony|Terrace)$/.test($('place').textContent)); $('near').hidden = !on; if (!on) return;
+  NEAR.forEach(([, x, y, z], i) => { const p = spot.set(x, z, y), far = p.distanceTo(cam.position); sight.origin.copy(cam.position); sight.direction.copy(p).sub(cam.position).normalize(); const blocked = [...solid, ...next.filter((_, n) => n !== i)].some(b => sight.intersectBox(b, hitAt) && hitAt.distanceTo(cam.position) < far - 1); p.project(cam); tags[i].hidden = blocked || p.z > 1 || Math.abs(p.x) > .97 || Math.abs(p.y) > .97; tags[i].style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - p.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-50%)`; });
+}
+
+// ---------- opening: the drawing rises while the villa loads, then the real house is uncovered
+const shown = () => ease(Math.min(1, drawn / .85));                                    // how much of the real house is uncovered; the last moment holds still at 100%
+let started = 0, drawn = 0, seen = 0, trip = [], settle = null;
+function begin() { if (started || drawn < 1) return; started = 1; $('open').hidden = true; if (!H.on) $('bar').hidden = $('rooms').hidden = false; show(); }
+$('door').onclick = () => { begin(); $('rooms').focus({ preventScroll: true }); if (calm) return view('entry'); trip = [[8800, 21500], [8800, 17800], [8800, 15300], [8850, 13350], [8950, 12500]]; };       // walks you from the road through the front door
+
+let last = performance.now(), part = 0;
+const turn = (a, b, k) => { const d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); k = Math.min(1, k); yaw += d * k; pitch += (b - pitch) * k; return Math.abs(d); };
+function frame(t) {
+  const dt = Math.max(0, Math.min(.05, (t - last) / 1000)); last = t; if (keys.has('ArrowLeft')) yaw += 1.6 * dt; if (keys.has('ArrowRight')) yaw -= 1.6 * dt;
+  if (!goal && trip.length) goal = { x: trip[0][0], y: trip[0][1], d: 1e9, t: 0 };
+  let f = 0, s = 0; for (const k of keys) if (MOVE[k]) { f += MOVE[k][0]; s += MOVE[k][1]; }
+  let dx = -Math.sin(yaw) * f + Math.cos(yaw) * s, dy = -Math.cos(yaw) * f - Math.sin(yaw) * s; if (goal) { dx = goal.x - me.x; dy = goal.y - me.y; if (trip.length) turn(Math.atan2(-dx, -dy), -.04, dt * 3); if (Math.hypot(dx, dy) < 60) { goal = null; if (trip.length && !(trip.shift(), trip.length)) settle = [-.72, -.06]; } }
+  if (settle) { if (down || keys.size || goal || H.on || turn(...settle, dt * 2.5) < .01) settle = null; }
+  const l = Math.hypot(dx, dy); if (l > 0) { const d = Math.min((trip.length ? trip.length > 1 ? 4600 : 2300 : 2100) * dt, goal ? l : 1e9), m = step(dx / l * d, dy / l * d); if (goal) { const r = Math.hypot(goal.x - me.x, goal.y - me.y); goal.t = r < goal.d - 1 ? 0 : goal.t + dt; goal.d = Math.min(goal.d, r); if (goal.t > .5) { goal = null; if (trip.length) view('entry'); } } const k = zoneAt(me.x / 1000, me.y / 1000, me.z / 1000 + 1.2); if (k !== here) { enter(k); } if (m > 0) { at = false; const n = nameHere(); if (!pic && $('place').textContent !== n) show(); } }
+  eye += (me.z / 1000 + EYE - eye) * Math.min(1, dt * 9); cam.position.set(me.x / 1000, eye, me.y / 1000); cam.rotation.set(pitch, yaw, 0, 'YXZ'); fly(dt);
+  for (const d of doors) {                                                          // each leaf turns away from you
+    const mid = (d.hinge + d.other) / 2, px = me.x / 1000, py = me.y / 1000, [gap, along] = d.axis === 'x' ? [px - d.at, py - mid] : [py - d.at, px - mid], near = Math.abs(me.z / 1000 - d.z) < 1 && Math.abs(gap) < 1.5 && Math.abs(along) < 1.1; if (near && !d.on) d.way = gap > 0 ? -1 : 1; d.on = near;
+    const aim = near ? 1.5 * d.way * Math.sign(d.other - d.hinge) * (d.axis === 'x' ? 1 : -1) : 0; d.a += (aim - d.a) * Math.min(1, dt * 5); d.o.rotation.y = d.a;
+  }
+  const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / 1.6); const e = part * part * (3 - 2 * part); for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }
+  if (pic) return; label(); drawMap(); neighbours(); if (H.k) return drawHouse();
+  const ready = Z[here]?.root?.parent && (started || Z.main?.root?.parent), part1 = (share('outside') + share('main')) / 2; if (!started) { seen = Math.min(1, seen + Math.max(0, part1 - seen) * Math.min(1, dt * 4) + (ready ? dt : 0)); }
+  if (!ready) drawn = 0; else if (drawn < 1 && (started || seen > .995)) { drawn = Math.min(1, drawn + (calm ? 1 : dt / (started ? .8 : 1.8))); if (drawn === 1 && !started) { $('wait').hidden = true; $('door').hidden = $('see').hidden = false; } }
+  if (!started) { const p = seen * .9 + shown() * .1; $('pct').textContent = Math.floor(p * 100 + 1e-6) + '%'; $('line').firstChild.style.transform = `scaleX(${p})`; }      // 100% only when the real house has replaced the drawing
+  if (drawn < 1) { gl.clippingPlanes = started ? [] : [plane(0, -1, 0, .3 + seen * 12.5)]; gl.render(ink, cam); gl.clippingPlanes = []; if (!drawn) return; gl.setScissorTest(true); gl.setScissor(0, 0, innerWidth * shown(), innerHeight); }
+  reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); gl.render(scene, cam); gl.setScissorTest(false);
+}
+load('main'); size(); view('front'); say(); gl.setAnimationLoop(frame);
+window.room = { THREE, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };

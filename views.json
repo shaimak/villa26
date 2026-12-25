@@ -77,7 +77,7 @@
   ]
  },
  "puja": {
-  "name": "Prayer room",
+  "name": "Puja room",
   "zone": "main",
   "floor": 0,
   "at": [
@@ -88,7 +88,7 @@
   ]
  },
  "puja2": {
-  "name": "Prayer room, dome",
+  "name": "Puja room, dome",
   "zone": "main",
   "floor": 0,
   "at": [
