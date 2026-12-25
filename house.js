@@ -29,13 +29,14 @@ const HOUSE = (() => {
       const k = kind[0], part = kind[1]; if (k === 'o') continue;
       const s0 = b + sill, h = b + head, t = 55, mat = k === 'd' ? 'teak' : 'frame';
       const bar = (p, q, u, v) => box(f, mat, k === 'd' ? at(p, q, -.05, 1.05) : at(p, q, .3, .7), u, v, { ghost: 1 });
-      if (k === 'g') { bar(a, c, h - 45, h); box(f, 'glass', at(a, c, .48, .52), s0, h - 45); continue; }      // plain glass with one black rail on top (photo 349)
+      if (k === 'g') { box(f, mat, at(a, c, .42, .58), h - 38, h, { ghost: 1 }); for (const p of [a, c - 25]) box(f, mat, at(p, p + 25, .36, .64), h - 55, h + 12, { ghost: 1 }); box(f, 'glass', at(a, c, .48, .52), s0, h - 38); continue; }      // plain glass with one slim black rail and two brackets (photo 349)
       bar(a, a + t, s0, h); bar(c - t, c, s0, h); if (part !== 'b') bar(a, c, h - t, h);
       if (k === 'd') continue;
       if (part !== 't') bar(a, c, s0, s0 + (k === 's' ? 15 : t));
       const mid = (a + c) / 2;
       if (c - a >= 1200 && 'ws'.includes(k)) bar(mid - (c - a > 4000 ? 60 : 25), mid + (c - a > 4000 ? 60 : 25), s0, h);
       if (c - a > 4000) for (const q of [(a + mid) / 2, (mid + c) / 2]) bar(q - 30, q + 30, s0, h);      // front sliding door: four panels, double post in the middle
+      if (part === '4') for (const q of [(a + mid) / 2, (mid + c) / 2]) bar(q - 25, q + 25, s0, h);      // big terrace door: four panels (photos 328, 333, 338, 441)
       if (k === 'w' && f && head - sill > 1500 && a !== 6010) bar(a, c, s0 + 550, s0 + 610);                           // bedroom and office windows: fixed glass below, opening part above
       box(f, k === 'm' ? 'milky' : 'glass', at(k === 's' ? mid : a, c, .48, .52), s0, h);
     }
@@ -53,7 +54,7 @@ const HOUSE = (() => {
     box(f, 'ceiling', r, L[f - 1] + CEIL[f - 1], L[f] - 100);
   });
   slab(1, [[-90, -90, 4890, 16340], [4890, 4100, 7350, 14340], [7350, 4400, 9550, 14340], [9550, 5750, 10110, 14340], [10110, 5750, 15900, 16340]]);
-  slab(2, [[-90, -90, 4890, 16340], [4890, 4100, 7350, 14340], [7350, -90, 10290, 14340]]);
+  slab(2, [[-90, -90, 4890, 16340], [4890, 4100, 7350, 14340], [7360, -90, 10290, 4100], [7350, 4100, 10290, 14340]]);      // 7360: the slab edge stays inside the stair wall
   box(2, 'paving', [10290, -90, 16200, 16340], 7330, 7425, { walk: 1 }); box(2, 'ceiling', [10290, -90, 16200, 16340], 7180, 7330);           // terrace
   box(3, 'ceiling', [-90, -90, 4890, 16340], ROOF, 10950);
   box(3, 'ceiling', [4890, -90, 10290, 14340], ROOF, 10950);
@@ -150,21 +151,22 @@ const HOUSE = (() => {
   box(2, 'white', [4700, 14150, 4900, 16150], ROOF, 11600);                        // the roof is one open floor; only this short piece at the front (photos 381, 391, 415)
   const W4 = [6010, 9010, 1000, 2750], SD = [[5950, 9550, 0, 2750], [10520, 13520, 0, 2750]], LD = [1300, 2150, 0, 2750];
   wall(2, 'white', [4900, 14150, 10300, 14350], 7100, 11300, [[...W4, 'w']]);
-  wall(2, 'white', [10100, 4400, 10300, 14150], 7500, 11300, as(SD, 's'));
+  wall(2, 'white', [10100, 4400, 10300, 14150], 7500, 11300, [[...SD[0], 's4'], [...SD[1], 's']]);
   wall(2, 'white', [10100, 100, 10300, 2250], 7500, 11300, [[...LD, 'd']]);
   box(2, 'white', [10100, 2250, 10300, 4400], 10250, 11300);
   W(2, [100, 5750, 2900, 5950]); W(2, [3900, 5750, 4700, 5950]);
   W(2, [2750, 5950, 2900, 9600], [[6650, 7500, 0, 2750, 'd']]);
   W(2, [100, 9600, 4700, 9800]); W(2, [100, 11600, 4700, 11750]);
   W(2, [7350, 100, 7550, 2250]); W(2, [9550, 2250, 10300, 2450]); W(2, [9550, 4200, 10300, 4400]);
-  for (const r of [[11500, -100, 16200, 100], [16200, -100, 16350, 16350], [10100, 14350, 10300, 16150]]) box(2, 'white', r, 7425, 8500);
-  wall(2, 'white', [10100, 16150, 16200, 16350], 7425, 8500, [[14400, 15300, 0, 1000, 'g']]);
+  box(2, 'white', [11500, -100, 15900, 100], 7495, 8500);                           // starts where the wall below ends, or both faces lie in the same place and show a stripe
+  for (const r of [[15900, -100, 16200, 100], [16200, -100, 16350, 16350], [10100, 14350, 10300, 16150]]) box(2, 'white', r, 7425, 8500);
+  wall(2, 'white', [10100, 16150, 15900, 16350], 7500, 8500, [[14400, 15300, 0, 1000, 'g']]); box(2, 'white', [15900, 16150, 16200, 16350], 7425, 8500);      // starts on top of the wall below
 
   // ---------- outside skin and finishes ----------
   const skin = (f, r, z0, z1, ops) => wall(f, 'white', r, z0, z1, as(ops, 'o'));
   skin(1, [-550, -100, -100, 16350], 3000, 7500, S1); skin(2, [-550, -100, -100, 16350], 7500, 11600, S2);
   skin(1, [15900, -100, 16350, 16350], 3000, 7425, [[1100, 5050, -900, 2750], ...N1]);      // the upper floors hang down to 3.0 m (measured on photos 22, 56, 58)
-  for (const r of [[-548, 14352, 4898, 16348], [10102, 14352, 16348, 16348]]) box(1, 'white', r, 3001, 3060);                 // their undersides at the front
+  for (const r of [[-548, 14352, 4898, 16348], [10102, 14352, 16348, 16348], [10302, 14282, 15698, 14352]]) box(1, 'white', r, 3001, 3060);      // the last one runs into the wall, so no 1 mm line can open above the glass doors                 // their undersides at the front
   for (const x of [4700, 10100]) { box(1, 'white', [x, x < 5000 ? 14350 : 16050, x + 200, 16150], 3000, 3900); box(1, 'white', [x, 16150, x + 200, 16350], 3000, 3500); }
   const clad = (f, m, r, z0, z1, ops = []) => wall(f, m, r, z0, z1, as(ops, 'o'), { ghost: 1 });
   clad(1, 'flute', [-550, 16350, 4900, 16390], 3000, 7500);
@@ -178,7 +180,7 @@ const HOUSE = (() => {
   clad(2, 'grey', [10300, 100, 10340, 2450], 7425, 11300, [LD]);
   box(2, 'grey', [10300, 2450, 10340, 4400], 10250, 11300, { ghost: 1 });
   box(2, 'white', [4900, 14390, 11500, 14950], 10250, 10420);                       // ledge under the roof, from the south block round to the terrace (photo 22), with a hole for the ladder (376, 380)
-  for (const r of [[10340, -100, 11500, 4550], [10340, 4550, 10480, 5450], [11280, 4550, 11500, 5450], [10340, 5450, 11500, 14390]]) box(2, 'white', r, 10250, 10420);
+  for (const r of [[10340, 100, 11500, 4550], [10340, 4550, 10480, 5450], [11280, 4550, 11500, 5450], [10340, 5450, 11500, 14390]]) box(2, 'white', r, 10250, 10420);
   const frameBox = (x0, x1, z0, z1, f) => {
     for (const x of [x0, x1 - 100]) box(f, 'white', [x, 16390, x + 100, 17100], z0, z1);
     for (const z of [z0, z1 - 100]) box(f, 'white', [x0 + 100, 16390, x1 - 100, 17100], z, z + 100);
