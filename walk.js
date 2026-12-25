@@ -90,7 +90,7 @@ function load(zone) {
         else if (base === 'trees') o.material = new THREE.MeshBasicMaterial({ map, side: 2, alphaTest: .35, alphaToCoverage: true });
         else if (/^(panel|hard)7$/.test(name)) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: .16 }); (z.wet ||= []).push(o); }      // polished bathroom marble
         else if (SHINE[base]) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }); z.env.push(o); }
-        else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0, transparent: base === 'slide' || base === 'closed', opacity: base === 'slide' ? .92 : base === 'closed' ? .86 : 1 });
+        else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0, transparent: base === 'slide' || name === 'closed', opacity: base === 'slide' ? .92 : name === 'closed' ? .86 : 1 });
         z.d++; tick(-1);
       }));
       if (base === 'slide') { p.userData.i = +name.slice(5); p.visible = false; (z.slides ||= []).push(p); } if (base === 'closed') { p.visible = false; z.shut.push(p); }
