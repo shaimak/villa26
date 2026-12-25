@@ -43,9 +43,11 @@ function reflect(h) {
 const dim = new THREE.Group(); for (const k in ZONES) for (const b of ZONES[k].boxes) { const m = new THREE.Mesh(new THREE.BoxGeometry(b[3] - b[0], b[5] - b[2], b[4] - b[1]), new THREE.MeshBasicMaterial({ color: '#6d655b', side: THREE.BackSide })); m.position.set((b[0] + b[3]) / 2, (b[2] + b[5]) / 2, (b[1] + b[4]) / 2); m.userData.k = k; dim.add(m); }
 scene.add(dim); const dims = () => { dim.visible = !H.k; for (const m of dim.children) m.visible = !Z[m.userData.k]?.root?.parent; };
 // ---------- glass: clear from inside; by day a window seen from outside is dark and mirrors the sky and trees, as on site. Railing and shower glass gets visible edges
-const PANE = new THREE.MeshStandardMaterial({ color: '#5d6870', metalness: 1, roughness: .04, transparent: true, opacity: .9 }), RIM = new THREE.LineBasicMaterial({ color: '#8fb3a8', transparent: true, opacity: .75 });
+const PANE = new THREE.MeshStandardMaterial({ color: '#5d6870', metalness: 1, roughness: .04, transparent: true, opacity: .9 }), RIM = new THREE.MeshBasicMaterial({ color: '#7c998f', transparent: true, opacity: .7 }), TINT = new THREE.MeshStandardMaterial({ color: '#b4d2c7', roughness: .04, metalness: .35, transparent: true, opacity: .2, side: 2, depthWrite: false }), STICK = new THREE.BoxGeometry(1, 1, 1);
 const indoors = p => HOUSE.rooms.some(r => { const [x, z, y] = [p.x * 1000, p.y * 1000, p.z * 1000]; return !/Balcony|Terrace|Front door/.test(r.name) && x > r.r[0] - 60 && x < r.r[2] + 60 && y > r.r[1] - 60 && y < r.r[3] + 60 && z > LEVEL[r.f] - 100 && z < (r.name === 'Living' ? 7500 : LEVEL[r.f] + 3800); }) || p.x > 4.8 && p.x < 7.45 && p.z > 0 && p.z < 5.8;      // the last one is the stairwell
-function glassy(o) {
+// the edge fades when the visitor stands right beside the glass, or it reads as a bright bar
+function edge() { const m = RIM.clone(); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.a *= smoothstep(.5, 2., 1. / gl_FragCoord.w);'); }; return m; }
+function glassy(o, z) {
   const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = g.attributes.position, a = new THREE.Vector3(), b = a.clone(), c = a.clone(), m = a.clone(), n = a.clone(), far = [], rail = [], v = o.matrixWorld;
   for (let i = 0; i < P.count; i += 3) {
     [a, b, c].forEach((q, k) => q.fromBufferAttribute(P, i + k).applyMatrix4(v)); m.copy(a).add(b).add(c).divideScalar(3); n.copy(b).sub(a).cross(c.sub(a)).normalize(); c.fromBufferAttribute(P, i + 2);
@@ -53,7 +55,11 @@ function glassy(o) {
   }
   const part = list => { const q = new Float32Array(list.length * 9); list.forEach((i, k) => q.set(P.array.subarray(i * 3, i * 3 + 9), k * 9)); const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.BufferAttribute(q, 3)); f.computeVertexNormals(); return f; };
   if (far.length) { const w = new THREE.Mesh(part(far), PANE.clone()); w.name = 'glasswindow'; w.scale.setScalar(1); o.add(w); panes.push(w.material); }
-  if (rail.length) { const l = new THREE.LineSegments(new THREE.EdgesGeometry(part(rail), 20), RIM.clone()); l.name = 'glassrim'; o.add(l); }
+  if (rail.length) {      // tinted pane, and an 11 mm solid edge along every long side
+    const f = part(rail), w = new THREE.Mesh(f, TINT.clone()); w.name = 'glassrail'; o.add(w); z.env.push(w);
+    const e = new THREE.EdgesGeometry(f, 20).attributes.position, seg = []; for (let i = 0; i < e.count; i += 2) { a.fromBufferAttribute(e, i); b.fromBufferAttribute(e, i + 1); if (a.distanceTo(b) > .25) seg.push([a.clone(), b.clone()]); }
+    const s = new THREE.InstancedMesh(STICK, edge(), seg.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0); seg.forEach(([p, q], i) => { const d = q.clone().sub(p), l = d.length(); s.setMatrixAt(i, M.compose(p.add(q).multiplyScalar(.5), Q.setFromUnitVectors(X, d.divideScalar(l)), new THREE.Vector3(l, .011, .011))); }); s.name = 'glassrim'; s.frustumCulled = false; o.add(s);
+  }
 }
 const slid = []; function sliding(to) {      // the open half of a sliding window: glass when you look from the garden, gone when you come close to walk through
   for (const q of HOUSE.boxes) if (q.m === 'glass') { const X = q.x1 - q.x0 > q.y1 - q.y0, [lo, hi] = X ? [q.x0, q.x1] : [q.y0, q.y1], w = hi - lo;
@@ -76,7 +82,7 @@ function load(zone) {
     for (const o of meshes) {
       let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = p.name, base = name.replace(/\d+$/, ''); o.name = name;
       if (base === 'led') { o.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0' }); continue; }
-      if (base === 'glass') { o.material = new THREE.MeshStandardMaterial({ color: '#c3d6cf', transparent: true, opacity: .13, roughness: .05, metalness: .2, depthWrite: false }); z.env.push(o); glassy(o); continue; }
+      if (base === 'glass') { o.material = new THREE.MeshStandardMaterial({ color: '#c3d6cf', transparent: true, opacity: .13, roughness: .05, metalness: .2, depthWrite: false }); z.env.push(o); glassy(o, z); continue; }
       if (base === 'metal') { z.env.push(o); continue; }
       const file = base === 'door' ? 'doors' : base === 'slide' ? 'slides' : name;
       z.pics.push({ o, file }); tick(1); z.n++; z.glb = 1; jobs.push((texOf[file] ||= tex(zone, file, false)).then(map => {
