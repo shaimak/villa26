@@ -101,7 +101,7 @@ function load(zone) {
         z.d++; tick(-1);
       }));
       if (base === 'slide') { p.userData.i = +name.slice(5); p.visible = false; (z.slides ||= []).push(p); } if (base === 'closed') { p.visible = false; z.shut.push(p); }
-      const d = dj.find(d => d.name === name); if (d) doors.push({ ...d, o: p, a: 0 });
+      const d = dj.find(d => d.name === name); if (d && !(CLOSED.length && d.at < 16 && Math.abs(d.z + .1) < .3 && isServant(d))) doors.push({ ...d, o: p, a: 0 });
     }
     await Promise.all(jobs); if (Z[zone] !== z) { (await Promise.all(Object.values(texOf))).forEach(m => m.dispose()); return tick(-1); }      // left the room before it had arrived
     root.add(g.scene); if (zone === 'outside') sliding(g.scene); shoot(zone); mirror(); apply(); tick(-1); if (z.time !== time) recolour(zone);
@@ -150,6 +150,8 @@ function enter(k) {
 // ---------- walking: only walls stop you; the eye is high enough to pass over furniture. Doors open as you come near
 const EYE = 1.9, me = { x: 0, y: 0, z: 0 }; let eye = EYE, zoom = 1, yaw = 0, pitch = 0, goal = null, down = null, cur = 'front', pic = false, at = true; const keys = new Set(), sw = { slides: false, closed: false };
 const LEVEL = [0, 3900, 7500, 10955];
+// the servant room and toilet: while their inside is not baked (no `servant` in zones.json) both doors stay shut and nothing offers to go in
+const CLOSED = ZONES.servant ? [] : HOUSE.rooms.filter(r => r.name.startsWith('Servant')).map(r => r.r.map((v, i) => v + (i < 2 ? -210 : 210))); HOUSE.rooms = HOUSE.rooms.filter(r => ZONES.servant || !r.name.startsWith('Servant'));
 // places outdoors the model file has no stop for. bare: no realistic picture of it yet
 for (const [k, v] of Object.entries({ roof: { name: 'Roof', floor: 3, z: 10.955, at: [6.6, 9.4, -2.5, -.1] }, roof2: { name: 'Roof, towards the front', floor: 3, z: 10.955, at: [5.2, 8.2, 2.9, -.08] }, side: { name: 'Side yard', floor: 0, z: -.28, at: [18.1, 15.4, .12, .02] }, side2: { name: 'Side yard, from the back', floor: 0, z: -.28, at: [19.2, -1.6, 2.72, .04] }, alley: { name: 'Side alley', floor: 0, z: -.17, at: [-1.15, 12.9, -.06, .02] }, yard: { name: 'Back yard', floor: 0, z: -.3, at: [-1.2, -1.7, -1.62, .1] } })) VIEWS[k] ||= { ...v, zone: 'outside', bare: true };
 const SPOT = { back: [12.7, 5.45, 0, .09], front: [5.5, 28.2, -.2, .12] };      // starting spots on foot that differ from where the render was taken: inside the living room itself, and clear of the tree in front
@@ -196,7 +198,8 @@ el.addEventListener('pointerup', e => {
 function size() { gl.setSize(innerWidth, innerHeight); const p = gl.getPixelRatio(); U.res.value.set(innerWidth * p, innerHeight * p); mir.setSize(innerWidth * p * .6 | 0, innerHeight * p * .6 | 0); cam.aspect = innerWidth / innerHeight; cam.fov = (innerWidth < innerHeight ? 78 : 62) * zoom; cam.updateProjectionMatrix(); H.move = true; } addEventListener('resize', size);
 const TOP = { floor: [[550, 550, 9650, 13700], [550, 13000, 4250, 15700]], boxes: [[100, 100, 620, 1400], [100, 2800, 620, 4000], [100, 11230, 620, 12430], [7350, 2250, 9550, 4400]] };      // the roof: stay half a metre from every edge, and walk round the white boxes and the lift box
 const top = (x, y) => TOP.floor.some(q => x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3]) && !TOP.boxes.some(q => x > q[0] - 250 && x < q[2] + 250 && y > q[1] - 250 && y < q[3] + 250);
-function step(dx, dy) { const ox = me.x, oy = me.y, oz = me.z; if (me.z > 9000) { if (top(me.x + dx, me.y)) me.x += dx; if (top(me.x, me.y + dy)) me.y += dy; me.z = LEVEL[3]; return Math.hypot(me.x - ox, me.y - oy); } HOUSE.step(me, dx, dy); if (!isFinite(me.z) || sw.slides && here === 'main' && me.z < 500 && me.x > 9700 && (oy - 5980) * (me.y - 5980) <= 0) Object.assign(me, { x: ox, y: oy, z: oz }); return Math.hypot(me.x - ox, me.y - oy); }
+const isServant = d => { const m = (d.hinge + d.other) * 500, [x, y] = d.axis === 'x' ? [d.at * 1000, m] : [m, d.at * 1000]; return CLOSED.some(q => x > q[0] - 60 && x < q[2] + 60 && y > q[1] - 60 && y < q[3] + 60); };
+function step(dx, dy) { const ox = me.x, oy = me.y, oz = me.z; if (me.z > 9000) { if (top(me.x + dx, me.y)) me.x += dx; if (top(me.x, me.y + dy)) me.y += dy; me.z = LEVEL[3]; return Math.hypot(me.x - ox, me.y - oy); } HOUSE.step(me, dx, dy); if (!isFinite(me.z) || CLOSED.some(q => me.x > q[0] - 150 && me.x < q[2] + 150 && me.y > q[1] - 150 && me.y < q[3] + 150) && !CLOSED.some(q => ox > q[0] - 150 && ox < q[2] + 150 && oy > q[1] - 150 && oy < q[3] + 150) || sw.slides && here === 'main' && me.z < 500 && me.x > 9700 && (oy - 5980) * (me.y - 5980) <= 0) Object.assign(me, { x: ox, y: oy, z: oz }); return Math.hypot(me.x - ox, me.y - oy); }
 
 // ---------- the drawing: the villa's own measurements as lines on paper. It is what you see while something is loading
 const CUT = 2.28, ink = new THREE.Scene(), caps = []; ink.background = PAPER;
