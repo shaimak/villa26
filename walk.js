@@ -9,11 +9,18 @@ const V = '?v=' + Date.parse(document.lastModified);                       // ne
 const again = (f, n = 5) => f().catch(e => { if (n < 2) throw e; return new Promise(r => setTimeout(r, 400 * (6 - n) + Math.random() * 400)).then(() => again(f, n - 1)); });      // web servers drop a file now and then when many load at once
 const get = u => again(() => fetch(u + V).then(r => { if (!r.ok) throw Error(u); return r.json(); })), fail = e => { console.error(e); note('Something did not load. Trying again.'); };
 const [ZONES, VIEWS] = await Promise.all([get('zones.json'), get('views.json')]).catch(e => { fail(e); throw e; });
-const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root); {              // hazy sky, the same above and below the horizon so the polished floor reflects it too
-  const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), s = g.createLinearGradient(0, 0, 0, 256); [[0, '#5f88bf'], [.3, '#86a9d3'], [.44, '#bfd2e6'], [.5, '#dfe7ee'], [.56, '#bfd2e6'], [.7, '#86a9d3'], [1, '#5f88bf']].forEach(k => s.addColorStop(...k)); g.fillStyle = s; g.fillRect(0, 0, 4, 256);
-  scene.background = new THREE.CanvasTexture(c); scene.background.mapping = THREE.EquirectangularReflectionMapping; scene.background.colorSpace = THREE.SRGBColorSpace;
-}
-const SKY = scene.background, PAPER = new THREE.Color('#f3f4f3');
+const TIMES = {      // steps: how high in the sky (sine of the angle), colour. pane: window glass seen from outside, a mirror by day and clear when the lamps are on
+  day: { label: 'Day', sky: [[0, '#dfe7ee'], [.19, '#bfd2e6'], [.59, '#86a9d3'], [1, '#5f88bf']], haze: '#c9dae9', pane: ['#5d6870', .9], room: '#6d655b' },
+  evening: { label: 'Evening', sky: [[0, '#b18d7d'], [.10, '#7e7f97'], [.35, '#405884'], [.8, '#213761']], glow: '#e39a5e', haze: '#7e7f97', pane: ['#56647c', .3], room: '#9a7448' },
+  night: { label: 'Night', sky: [[0, '#2c282c'], [.10, '#181c25'], [.35, '#0d131f'], [.8, '#080c16']], haze: '#181c25', pane: ['#3a4250', .22], room: '#7d5c37' } };
+const have = await fetch('times.json' + V).then(r => r.ok ? r.json() : ['day']).catch(() => ['day']); let time = 'day';      // which times are finished
+const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
+const skies = {}, sky = t => skies[t] ||= (() => {              // the same above and below the horizon, so the polished floor reflects it too; in the evening a glow where the sun went down
+  const { sky: s, glow } = TIMES[t], w = glow ? 256 : 4, c = document.createElement('canvas'); c.width = w; c.height = 512; const g = c.getContext('2d'), d = g.createImageData(w, 512), col = s.map(k => new THREE.Color(k[1])), G = glow && new THREE.Color(glow), q = new THREE.Color();
+  for (let y = 0; y < 512; y++) { const e = Math.abs(Math.cos((y + .5) / 512 * Math.PI)); let k = s.findIndex(v => v[0] > e); if (k < 0) k = s.length; for (let x = 0; x < w; x++) { q.copy(col[k - 1]); if (k < s.length) q.lerp(col[k], (e - s[k - 1][0]) / (s[k][0] - s[k - 1][0])); if (G) q.lerp(G, clamp((Math.cos(((x + .5) / w - .125) * 2 * Math.PI) - .1) / .9, 0, 1) * .9 * clamp(1 - e / .3, 0, 1)); const o = (y * w + x) * 4, v = q.getHex(); d.data.set([v >> 16, v >> 8 & 255, v & 255, 255], o); } }
+  g.putImageData(d, 0, 0); const m = new THREE.CanvasTexture(c); m.mapping = THREE.EquirectangularReflectionMapping; m.colorSpace = THREE.SRGBColorSpace; m.wrapS = THREE.RepeatWrapping; return m; })();
+scene.background = sky('day');
+let SKY = scene.background; const PAPER = new THREE.Color('#f3f4f3');
 const cam = new THREE.PerspectiveCamera(60, 1, .05, 90), maxAn = gl.capabilities.getMaxAnisotropy();
 
 // ---------- reflections: the villa is drawn once more upside down below the floor you stand on, and polished floors show that picture, more of it the flatter you look
@@ -71,11 +78,11 @@ const panes = [], mirror = () => { const e = Z.outside?.rt?.texture; if (e) for 
 // ---------- rooms load when you are near them: sharp pictures where you are, half-size ones next door
 const gltf = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), Z = {}, doors = [];
 const SHINE = { hard: .3, strip: .3, river: .25, stair: .2 }, TWO = /^(plant|thin|curtain|closed|glow|trees)/, BRIGHT = { led: 10, glow: 3, curtain: 2.2 };
-const tex = (zone, name, big) => again(() => img.loadAsync(`${zone}/${big ? '' : 'phone/'}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
+const tex = (zone, name, big, t = time) => again(() => img.loadAsync(`${zone}/${t === 'day' ? '' : t + '/'}${big ? '' : 'phone/'}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
 let busy = 0, done = 0; const tick = n => { if (n > 0) busy += n; else done -= n; if (done >= busy) busy = done = 0; say(); };
 const share = k => { const z = Z[k]; return !z ? 0 : z.root?.parent ? 1 : .7 * z.glb + .28 * (z.n ? z.d / z.n : 0); };      // how much of a zone has arrived
 function load(zone) {
-  if (Z[zone]) return Z[zone].ready; const z = Z[zone] = { big: false, pics: [], env: [], shut: [], root: null, glb: 0, n: 0, d: 0 };
+  if (Z[zone]) return Z[zone].ready; const z = Z[zone] = { big: false, time, pics: [], env: [], shut: [], root: null, glb: 0, n: 0, d: 0 };
   tick(1); z.ready = Promise.all([again(() => gltf.loadAsync(zone + '/room.glb' + V, e => z.glb = e.total ? e.loaded / e.total : 1 - Math.exp(-e.loaded / 9e6))), get(zone + '/doors.json')]).then(async ([g, dj]) => {
     z.root = g.scene; const jobs = []; g.scene.updateMatrixWorld(true);
     const meshes = []; g.scene.traverse(o => o.isMesh && meshes.push(o)); const texOf = {};
@@ -85,7 +92,7 @@ function load(zone) {
       if (base === 'glass') { o.material = new THREE.MeshStandardMaterial({ color: '#c3d6cf', transparent: true, opacity: .13, roughness: .05, metalness: .2, depthWrite: false }); z.env.push(o); glassy(o, z); continue; }
       if (base === 'metal') { z.env.push(o); continue; }
       const file = base === 'door' ? 'doors' : base === 'slide' ? 'slides' : name;
-      z.pics.push({ o, file }); tick(1); z.n++; z.glb = 1; jobs.push((texOf[file] ||= tex(zone, file, false)).then(map => {
+      z.pics.push({ o, file }); tick(1); z.n++; z.glb = 1; jobs.push((texOf[file] ||= tex(zone, file, false, z.time)).then(map => {
         if (base === 'hall' || base === 'floor') { o.geometry.computeBoundingBox(); o.material = floorMat(map, base === 'floor', o.geometry.boundingBox.max.y + (o.parent?.position.y || 0) < 2.3 && zone === 'service' ? 0 : ZH(zone)); }
         else if (base === 'trees') o.material = new THREE.MeshBasicMaterial({ map, side: 2, alphaTest: .35, alphaToCoverage: true });
         else if (/^(panel|hard)7$/.test(name)) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: .16 }); (z.wet ||= []).push(o); }      // polished bathroom marble
@@ -97,14 +104,28 @@ function load(zone) {
       const d = dj.find(d => d.name === name); if (d) doors.push({ ...d, o: p, a: 0 });
     }
     await Promise.all(jobs); if (Z[zone] !== z) { (await Promise.all(Object.values(texOf))).forEach(m => m.dispose()); return tick(-1); }      // left the room before it had arrived
-    root.add(g.scene); if (zone === 'outside') sliding(g.scene); shoot(zone); mirror(); apply(); tick(-1);
+    root.add(g.scene); if (zone === 'outside') sliding(g.scene); shoot(zone); mirror(); apply(); tick(-1); if (z.time !== time) recolour(zone);
   }).catch(e => { if (Z[zone] !== z) return tick(-1); if (z.root) drop(zone); else delete Z[zone]; busy = done = 0; fail(e); setTimeout(() => { if (here === zone) { here = ''; enter(zone); } }, 3000); }); return z.ready;      // room failed: start it over
 }
 const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
 async function sharp(zone, big) {                                                   // swap pictures one by one so walking stays smooth
   const z = Z[zone]; if (phone || !z || z.big === big) return; z.big = big; await z.ready; const files = [...new Set(z.pics.map(p => p.file))].filter(f => f !== 'trees');
-  for (const f of files) { if (z.big !== big) return; const t = await tex(zone, f, big).catch(fail); if (!t) return; for (const { o, file } of z.pics) if (file === f) { const m = o.material, old = m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map; if (m.uniforms) m.uniforms.map.value = t; else if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old.dispose(); } }
+  for (const f of files) { if (z.big !== big || z.time !== time) return; const t = await tex(zone, f, big).catch(fail); if (!t) return; if (z.time !== time) return t.dispose(); swap(z, f, t); }
 }
+function swap(z, f, t) { for (const { o, file } of z.pics) if (file === f) { const m = o.material, old = m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map; if (m.uniforms) m.uniforms.map.value = t; else if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old.dispose(); } }
+async function recolour(zone, tell = () => {}) {      // same room, pictures of another time of the day. Computers change a room in one go, phones picture by picture to save memory
+  const z = Z[zone], t = time; if (!z) return; await z.ready; if (Z[zone] !== z || z.time === t) return; const files = [...new Set(z.pics.map(p => p.file))]; let n = 0; const one = f => tex(zone, f, false, t).then(m => { tell(++n / files.length); return [f, m]; }), ok = () => Z[zone] === z && time === t;
+  if (phone) { for (const f of files) { const [, m] = await one(f); if (!ok()) return m.dispose(); swap(z, f, m); } } else { const all = await Promise.all(files.map(one)); if (!ok()) return all.forEach(a => a[1].dispose()); all.forEach(a => swap(z, ...a)); }
+  z.time = t; z.big = false; z.rt?.dispose(); z.rt2?.dispose(); return true;
+}
+async function setTime(t) {
+  if (t === time) return; time = t; for (const b of $('time').children) b.setAttribute('aria-pressed', b.dataset.t === t); if (pic) { pic = false; show(); } stills(); const bar = k => { if (time === t) { $('thin').hidden = k >= 1; $('thin').style.transform = `scaleX(${k})`; } }; bar(.02);
+  try {
+    const first = here; await recolour(first, k => bar(Math.max(.02, k * (first === 'outside' ? 1 : .6)))); if (time !== t) return; light(); if (first !== 'outside') await recolour('outside', k => bar(.6 + k * .4)); if (time !== t) return; bar(1); shoot('outside'); mirror(); if (Z[first]?.root) shoot(first); sharp(here, true);
+    for (const k of Object.keys(Z)) if (time === t && await recolour(k) && Z[k]?.root) shoot(k);
+  } catch (e) { console.error(e); bar(1); if (time === t) { $('msg').textContent = 'This time of the day did not load. Try again.'; } }
+}
+function light() { const T = TIMES[time]; SKY = scene.background = sky(time); HAZE.set(T.haze); for (const m of [PANE, ...panes]) { m.color.set(T.pane[0]); m.opacity = T.pane[1]; } dim.children.forEach(m => m.material.color.set(T.room)); was = ''; }
 function drop(zone) { const z = Z[zone]; if (!z?.root) return; root.remove(z.root); z.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; (m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map)?.dispose(); m.dispose(); const i = panes.indexOf(m); if (i >= 0) panes.splice(i, 1); } }); z.rt?.dispose(); z.rt2?.dispose(); for (let i = doors.length; i--;) if (doors[i].zone === zone) doors.splice(i, 1); delete Z[zone]; }
 const pm = new THREE.PMREMGenerator(gl);
 function shoot(zone) {                                                              // photograph the room once from its middle; metal and polished things reflect that. Bathrooms get their own, from inside the bathroom
@@ -139,7 +160,7 @@ const storey = () => me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0;
 function show() {
   const name = pic || at ? group(cur) : nameHere(), like = Object.keys(VIEWS).filter(k => group(k) === name && (VIEWS[k].zone === here));
   $('place').textContent = name; $('rooms').setAttribute('aria-label', 'See all floors. You are here: ' + name); document.querySelectorAll('#ang button').forEach(b => { b.hidden = like.length < 2 || !like.includes(b.dataset.v); b.setAttribute('aria-current', at && b.dataset.v === cur); }); document.querySelectorAll('#pins button').forEach(b => b.setAttribute('aria-current', b.textContent === name && +b.dataset.f === storey()));
-  $('pic').setAttribute('aria-pressed', pic); $('pic').lastChild.textContent = pic ? 'Back to 3D' : innerWidth < 861 ? 'Render' : 'Realistic render'; if (pic) { $('still').src = `stills/blender-${cur}.webp${V}`; $('still').alt = 'Realistic render: ' + VIEWS[cur].name; } $('still').hidden = !pic; apply(); say();
+  $('pic').setAttribute('aria-pressed', pic); $('pic').lastChild.textContent = pic ? 'Back to 3D' : innerWidth < 861 ? 'Render' : 'Realistic render'; if (pic) { $('still').src = `${pics()}blender-${cur}.webp${V}`; $('still').alt = 'Realistic render: ' + VIEWS[cur].name; } $('still').hidden = !pic; apply(); say();
 }
 function nameHere() { const f = me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0, r = HOUSE.rooms.find(r => r.f === f && me.x >= r.r[0] && me.x <= r.r[2] && me.y >= r.r[1] && me.y <= r.r[3]); return r && r.name !== 'Front door' ? named(r.name) : here === 'outside' ? me.y > 20600 ? 'Lane' : me.y < 0 ? 'Back yard' : me.x < 0 && me.y < 14400 ? 'Side alley' : me.x > 15900 ? 'Garden' : me.x < 7000 ? 'Car park' : 'Entrance' : me.x > 4900 && me.x < 7350 && me.y < 4650 ? 'Stairs' : ZONES[here]?.name || 'Villa 26'; }
 function apply() {      // a switch belongs to the house, so rooms that load later follow it too
@@ -147,7 +168,8 @@ function apply() {      // a switch belongs to the house, so rooms that load lat
   $('slides').hidden = pic || here !== 'main'; $('closed').hidden = pic || !Z[here]?.shut.length; for (const k in sw) $(k).setAttribute('aria-pressed', sw[k]);
 }
 for (const k in sw) $(k).onclick = () => { sw[k] = !sw[k]; if (k === 'slides' && sw[k] && here === 'main' && me.x > 9700 && me.y > 5980 && me.y < 8000 && Math.abs(yaw) < .8) me.y = 5300; apply(); };      // stay on the living room side when the partition closes in front of you
-fetch('stills/blender-back.webp', { method: 'HEAD' }).then(r => { $('pic').hidden = !r.ok; });      // no button until the pictures are rendered
+const pics = () => 'stills/' + (time === 'day' ? '' : time + '/'); function stills() { const t = time; fetch(pics() + 'blender-back.webp', { method: 'HEAD' }).then(r => { if (t === time) $('pic').hidden = !r.ok; }); } stills();      // no button until the pictures of this time are rendered
+if (have.length > 1) { $('time').innerHTML = have.map(t => `<button type="button" data-t="${t}" aria-pressed="${t === time}">${TIMES[t].label}</button>`).join(''); $('time').onclick = e => { const t = e.target.dataset?.t; if (t) setTime(t); }; }      // no choice until a second time is finished
 $('pic').onclick = () => { if (!pic) cur = nearest(); pic = !pic; sw.slides = sw.closed = false; view(cur); };
 const nearest = () => Object.entries(VIEWS).map(([k, v]) => { const t = Math.atan2(Math.sin(v.at[2] - yaw), Math.cos(v.at[2] - yaw)); return [(v.zone === here ? 0 : 20) + Math.abs(LEVEL[v.floor] - me.z) / 400 + Math.hypot(v.at[0] - me.x / 1000, v.at[1] - me.y / 1000) + Math.abs(t), k]; }).sort((a, b) => a[0] - b[0])[0][1];
 const MOVE = { ArrowUp: [1, 0], KeyW: [1, 0], ArrowDown: [-1, 0], KeyS: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
@@ -192,7 +214,7 @@ function into(r) { if (r.v.length) view(r.v[0]); else { const x = (r.r[0] + r.r[
 function house(on) {
   if (on) { begin(); if (pic) { pic = false; show(); } H.on = true; H.bye = false; Object.assign(H, { f: H.k ? H.f : storey(), az: .27, el: .95, dist: 1 }); trip = []; goal = null; pick(H.k ? H.want : H.f); }
   else { H.want = H.f === ALL && here === 'outside' ? ALL : storey(); H.bye = true; if (!Z[here]?.root) { const h = here; here = null; enter(h); } }
-  $('menu').hidden = !on; $('rooms').hidden = $('bar').hidden = on; $('rooms').setAttribute('aria-expanded', on); $(on ? 'shut' : 'rooms').focus({ preventScroll: true });
+  $('menu').hidden = !on; $('rooms').hidden = $('bar').hidden = on; $('time').hidden = on || have.length < 2; $('rooms').setAttribute('aria-expanded', on); $(on ? 'shut' : 'rooms').focus({ preventScroll: true });
 }
 $('rooms').onclick = $('see').onclick = () => house(true); $('shut').onclick = () => house(false); addEventListener('keydown', e => { if (e.key === 'Escape' && H.on && !H.bye) house(false); });
 const pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), t: new THREE.Vector3() }, UP = new THREE.Vector3(0, 1, 0);
@@ -249,7 +271,7 @@ function neighbours() {
 // ---------- opening: the drawing rises while the villa loads, then the real house is uncovered
 const shown = () => ease(Math.min(1, drawn / .85));                                    // how much of the real house is uncovered; the last moment holds still at 100%
 let started = 0, drawn = 0, seen = 0, trip = [], settle = null;
-function begin() { if (started || drawn < 1) return; started = 1; $('open').hidden = true; if (!H.on) $('bar').hidden = $('rooms').hidden = false; show(); }
+function begin() { if (started || drawn < 1) return; started = 1; $('open').hidden = true; if (!H.on) { $('bar').hidden = $('rooms').hidden = false; $('time').hidden = have.length < 2; } show(); }
 $('door').onclick = () => { begin(); $('rooms').focus({ preventScroll: true }); if (calm) return view('entry'); trip = [[8800, 21500], [8800, 17800], [8800, 15300], [8850, 13350], [8950, 12500]]; };       // walks you from the road through the front door
 
 let last = performance.now(), part = 0;
@@ -276,4 +298,4 @@ function frame(t) {
   dim.visible = false; reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); dims(); gl.render(scene, cam); gl.setScissorTest(false);
 }
 load('main'); size(); view('front'); say(); gl.setAnimationLoop(frame);
-window.room = { THREE, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
+window.room = { THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
