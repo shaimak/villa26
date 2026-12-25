@@ -135,7 +135,7 @@ function size() { gl.setSize(innerWidth, innerHeight); const p = gl.getPixelRati
 function step(dx, dy) { const ox = me.x, oy = me.y, oz = me.z; HOUSE.step(me, dx, dy); if (!isFinite(me.z) || sw.slides && here === 'main' && me.z < 500 && me.x > 9700 && (oy - 5980) * (me.y - 5980) <= 0) Object.assign(me, { x: ox, y: oy, z: oz }); return Math.hypot(me.x - ox, me.y - oy); }
 
 // ---------- the drawing: the villa's own measurements as lines on paper. It is what you see while something is loading
-const CUT = 2.35, ink = new THREE.Scene(), caps = []; ink.background = PAPER;
+const CUT = 2.28, ink = new THREE.Scene(), caps = []; ink.background = PAPER;
 const flat = (pos, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return new (mat.isLineBasicMaterial ? THREE.LineSegments : THREE.Mesh)(g, mat); };
 const LINE = new THREE.LineBasicMaterial({ color: '#1d2326' }), FINE = new THREE.LineBasicMaterial({ color: '#1d2326', transparent: true, opacity: .3 }), FACE = new THREE.MeshBasicMaterial({ color: PAPER, side: 2, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), SLATE = new THREE.MeshBasicMaterial({ color: '#39434a', side: 2 });
 const EDGE = [0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2, 6, 3, 7], SIDE = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3], WALL = /white|stone|flute|grey/;
@@ -187,7 +187,7 @@ const spot = new THREE.Vector3();
 function label() { if (H.on) point(needles[1], -compass(H.az));
   const on = H.on && !H.bye && H.k > .97 && H.open > .97; $('pins').classList.toggle('off', !on); if (!H.on) return; const n = busy && Math.round(done / busy * 100); $('tip').textContent = whole(H.f) ? 'Choose a room to go there.' : `Loading this floor, ${n}%`;
   const m = $('menu'), o = H.bye ? 0 : clamp((H.k - .45) * 3, 0, 1); m.style.opacity = o; if (!on) return; const put = [];
-  for (const b of pins) { const r = ROOMS[b.dataset.r]; b.hidden = r.f !== H.f; if (b.hidden || !b.offsetWidth) continue; spot.set((r.r[0] + r.r[2]) / 2000, LEVEL[r.f] / 1000 + .4, (r.r[1] + r.r[3]) / 2000).project(cam); const w = b.offsetWidth / 2 + 3, h = b.offsetHeight / 2 + 3; let x = (spot.x + 1) / 2 * innerWidth, y = (1 - spot.y) / 2 * innerHeight; for (const q of put) if (Math.abs(q.x - x) < q.w + w && Math.abs(q.y - y) < q.h + h) y = q.y + q.h + h; put.push({ x, y, w, h }); b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; }
+  for (const b of pins) { const r = ROOMS[b.dataset.r]; b.hidden = r.f !== H.f; if (b.hidden || !b.offsetWidth) continue; spot.set((r.r[0] + r.r[2]) / 2000, LEVEL[r.f] / 1000 + .4, (r.r[1] + r.r[3]) / 2000).project(cam); const w = b.offsetWidth / 2 + 3, h = b.offsetHeight / 2 + 3; let x = (spot.x + 1) / 2 * innerWidth, y = (1 - spot.y) / 2 * innerHeight; for (let i = 0; i < put.length; i++) { const q = put[i]; if (Math.abs(q.x - x) < q.w + w - .1 && Math.abs(q.y - y) < q.h + h - .1) { y = q.y + q.h + h; i = -1; } } put.push({ x, y, w, h }); b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; }
 }
 
 // ---------- the small plan: each floor photographed from straight above (tools/plans.json), your room, where you stand and which way you look
@@ -227,8 +227,8 @@ function frame(t) {
   if (settle) { if (down || keys.size || goal || H.on || turn(...settle, dt * 2.5) < .01) settle = null; }
   const l = Math.hypot(dx, dy); if (l > 0) { const d = Math.min((trip.length ? trip.length > 1 ? 4600 : 2300 : 2100) * dt, goal ? l : 1e9), m = step(dx / l * d, dy / l * d); if (goal) { const r = Math.hypot(goal.x - me.x, goal.y - me.y); goal.t = r < goal.d - 1 ? 0 : goal.t + dt; goal.d = Math.min(goal.d, r); if (goal.t > .5) { goal = null; if (trip.length) view('entry'); } } const k = zoneAt(me.x / 1000, me.y / 1000, me.z / 1000 + 1.2); if (k !== here) { enter(k); } if (m > 0) { at = false; const n = nameHere(); if (!pic && $('place').textContent !== n) show(); } }
   eye += (me.z / 1000 + EYE - eye) * Math.min(1, dt * 9); cam.position.set(me.x / 1000, eye, me.y / 1000); cam.rotation.set(pitch, yaw, 0, 'YXZ'); fly(dt);
-  for (const d of doors) {                                                          // each leaf turns away from you
-    const mid = (d.hinge + d.other) / 2, px = me.x / 1000, py = me.y / 1000, [gap, along] = d.axis === 'x' ? [px - d.at, py - mid] : [py - d.at, px - mid], near = Math.abs(me.z / 1000 - d.z) < 1 && Math.abs(gap) < 1.5 && Math.abs(along) < 1.1; if (near && !d.on) d.way = gap > 0 ? -1 : 1; d.on = near;
+  for (const d of doors) {                                                          // each leaf opens the one way it does in the house
+    const mid = (d.hinge + d.other) / 2, px = me.x / 1000, py = me.y / 1000, [gap, along] = d.axis === 'x' ? [px - d.at, py - mid] : [py - d.at, px - mid], near = Math.abs(me.z / 1000 - d.z) < 1 && Math.abs(gap) < (at ? .5 : 1.5) && Math.abs(along) < 1.1; if (near && !d.on) d.way = d.side || (gap > 0 ? -1 : 1); d.on = near;
     const aim = near ? 1.5 * d.way * Math.sign(d.other - d.hinge) * (d.axis === 'x' ? 1 : -1) : 0; d.a += (aim - d.a) * Math.min(1, dt * 5); d.o.rotation.y = d.a;
   }
   const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / 1.6); const e = part * part * (3 - 2 * part); for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }

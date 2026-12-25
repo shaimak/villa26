@@ -4,9 +4,9 @@
   "zone": "outside",
   "floor": 0,
   "at": [
-   14.5,
-   27.5,
-   0.42,
+   5.5,
+   28.2,
+   -0.2,
    0.12
   ]
  },
@@ -98,6 +98,28 @@
    0.75
   ]
  },
+ "kitchen": {
+  "name": "Kitchen",
+  "zone": "service",
+  "floor": 0,
+  "at": [
+   2.2,
+   11.0,
+   -2.443,
+   -0.16
+  ]
+ },
+ "kitchen2": {
+  "name": "Kitchen, ovens and fridge",
+  "zone": "service",
+  "floor": 0,
+  "at": [
+   5.5,
+   13.2,
+   0.663,
+   -0.16
+  ]
+ },
  "stairs": {
   "name": "Stairs",
   "zone": "main",
@@ -107,6 +129,17 @@
    6.75,
    0.02,
    -0.2
+  ]
+ },
+ "powder": {
+  "name": "Powder room",
+  "zone": "service",
+  "floor": 0,
+  "at": [
+   7.75,
+   0.75,
+   -1.85,
+   -0.45
   ]
  },
  "parents": {
@@ -129,6 +162,17 @@
    3.5,
    -1.25,
    -0.06
+  ]
+ },
+ "ptoilet": {
+  "name": "Parents' bathroom",
+  "zone": "parents",
+  "floor": 0,
+  "at": [
+   2.75,
+   4.75,
+   1.85,
+   -0.32
   ]
  },
  "lounge": {
@@ -175,6 +219,28 @@
    -0.08
   ]
  },
+ "mbath": {
+  "name": "Master bathroom",
+  "zone": "master",
+  "floor": 1,
+  "at": [
+   0.95,
+   10.4,
+   -0.489,
+   -0.27
+  ]
+ },
+ "mbath2": {
+  "name": "Master bathroom, shower",
+  "zone": "master",
+  "floor": 1,
+  "at": [
+   0.6,
+   8.0,
+   -2.356,
+   -0.27
+  ]
+ },
  "child": {
   "name": "Children's bedroom",
   "zone": "child",
@@ -195,6 +261,17 @@
    15.6,
    -0.75,
    -0.08
+  ]
+ },
+ "cbath": {
+  "name": "Children's bathroom",
+  "zone": "child",
+  "floor": 1,
+  "at": [
+   14.9,
+   6.5,
+   2.653,
+   -0.27
   ]
  },
  "fun": {
@@ -241,6 +318,17 @@
    -0.08
   ]
  },
+ "gbath": {
+  "name": "Guest bathroom",
+  "zone": "guest",
+  "floor": 2,
+  "at": [
+   0.7,
+   9.1,
+   -0.611,
+   -0.27
+  ]
+ },
  "office": {
   "name": "Office",
   "zone": "office",
@@ -261,6 +349,17 @@
    15.8,
    -0.62,
    -0.08
+  ]
+ },
+ "obath": {
+  "name": "Powder room",
+  "zone": "office",
+  "floor": 2,
+  "at": [
+   4.35,
+   11.0,
+   1.501,
+   -0.24
   ]
  },
  "terrace": {
