@@ -39,6 +39,9 @@ function reflect(h) {
   gl.setRenderTarget(mir); gl.render(scene, cam); gl.setRenderTarget(null); gl.clippingPlanes = []; root.scale.y = 1; root.position.y = 0; root.updateMatrixWorld(true); hid.forEach(o => o.visible = true);
 }
 
+// ---------- a room that is not loaded shows as a dim room behind its windows, never as open sky
+const dim = new THREE.Group(); for (const k in ZONES) for (const b of ZONES[k].boxes) { const m = new THREE.Mesh(new THREE.BoxGeometry(b[3] - b[0], b[5] - b[2], b[4] - b[1]), new THREE.MeshBasicMaterial({ color: '#6d655b', side: THREE.BackSide })); m.position.set((b[0] + b[3]) / 2, (b[2] + b[5]) / 2, (b[1] + b[4]) / 2); m.userData.k = k; dim.add(m); }
+scene.add(dim); const dims = () => { dim.visible = !H.k; for (const m of dim.children) m.visible = !Z[m.userData.k]?.root?.parent; };
 // ---------- rooms load when you are near them: sharp pictures where you are, half-size ones next door
 const gltf = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), Z = {}, doors = [];
 const SHINE = { hard: .3, strip: .3, river: .25, stair: .2 }, TWO = /^(plant|thin|curtain|closed|glow|trees)/, BRIGHT = { led: 10, glow: 3, curtain: 2.2 };
@@ -80,14 +83,14 @@ const pm = new THREE.PMREMGenerator(gl);
 function shoot(zone) {                                                              // photograph the room once from its middle; metal and polished things reflect that
   const z = Z[zone], live = z.env.filter(o => o.material.metalness > .5 || /^glass/.test(o.name)); live.forEach(o => o.visible = false); const e = ZONES[zone].eye, others = root.children.filter(c => c !== z.root && c !== Z.outside?.root); others.forEach(c => c.visible = false);
   const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.05, 60, rt); cc.position.set(e[0], e[2], e[1]); scene.add(cc);
-  const lamps = []; z.root.traverse(o => { const k = o.isMesh && BRIGHT[o.name.replace(/\d+$/, '')]; if (k && o.material.color) lamps.push([o.material.color, o.material.color.clone(), k]); }); lamps.forEach(([c, , k]) => c.multiplyScalar(k)); cc.update(gl, scene); lamps.forEach(([c, old]) => c.copy(old));   // real lamps are far brighter than a picture can hold, which is what makes metal sparkle
+  dim.visible = false; const lamps = []; z.root.traverse(o => { const k = o.isMesh && BRIGHT[o.name.replace(/\d+$/, '')]; if (k && o.material.color) lamps.push([o.material.color, o.material.color.clone(), k]); }); lamps.forEach(([c, , k]) => c.multiplyScalar(k)); cc.update(gl, scene); lamps.forEach(([c, old]) => c.copy(old));   // real lamps are far brighter than a picture can hold, which is what makes metal sparkle
   z.rt = pm.fromCubemap(rt.texture); rt.dispose(); scene.remove(cc); others.forEach(c => c.visible = true); live.forEach(o => o.visible = true);
   z.env.forEach(o => { o.material.envMap = z.rt.texture; o.material.envMapIntensity = o.material.metalness > .5 ? 1.25 : /^metal/.test(o.name) ? .2 : .5; o.material.needsUpdate = true; });
 }
 let here = null;
 const zoneAt = (x, y, z) => { for (const k in ZONES) for (const b of ZONES[k].boxes) if (x > b[0] && x < b[3] && y > b[1] && y < b[4] && z > b[2] && z < b[5]) return k; return 'outside'; };
 function enter(k) {
-  if (k === here) return; here = k; const want = new Set([k, 'outside', ...(k === 'outside' ? (phone ? ['main'] : Object.keys(ZONES)) : ZONES[k].near)]);
+  if (k === here) return; here = k; const want = new Set([k, 'outside', ...(k === 'outside' ? (phone ? ['main', 'lounge', 'service', 'fun'] : Object.keys(ZONES)) : ZONES[k].near)]);
   load(k).then(() => k === 'outside' && load('main')).then(() => { if (here !== k || !Z[k]) return; sharp(k, true); for (const n of want) load(n); }); for (const n in Z) if (n !== k) sharp(n, false); if (phone && !H.on) for (const n in Z) if (!want.has(n)) drop(n);
 }
 
@@ -173,7 +176,7 @@ const plane = (x, y, z, c) => new THREE.Plane(new THREE.Vector3(x, y, z), c);
 const HAZE = new THREE.Color('#c9dae9'), back = new THREE.Color();
 function drawHouse() {
   const e = ease(H.k), m = 70 * (1 - ease(clamp(H.k * 1.5, 0, 1))), c = LEVEL[H.f] / 1000 + CUT, full = whole(H.f), plot = [plane(1, 0, 0, 1.9 + m), plane(-1, 0, 0, 20.9 + m), plane(0, 0, 1, .35 + m), plane(0, 0, -1, 20.6 + m)];      // the garden is trimmed to the plot, like a model on its base
-  root.traverseVisible(o => { if (o.material?.uniforms) o.material.uniforms.on.value = 0; }); const set = (f, land) => { for (const z in Z) if (Z[z].root) Z[z].root.visible = f(z); Z.outside?.root?.traverse(o => { if (o.isMesh) o.visible = /^(garden|trees)/.test(o.name) === land; }); };
+  root.traverseVisible(o => { if (o.material?.uniforms) o.material.uniforms.on.value = 0; }); const set = (f, land) => { for (const z in Z) if (Z[z].root) Z[z].root.visible = f(z); Z.outside?.root?.traverse(o => { if (o.isMesh) o.visible = /^(garden|trees|door)/.test(o.name) === land; }); };
   scene.background = back.lerpColors(HAZE, PAPER, clamp(H.k * 2, 0, 1)); set(z => z === 'outside', true); gl.clippingPlanes = plot; gl.render(scene, cam); gl.autoClear = false; scene.background = null;      // garden first, whole; then the house up to the cut
   set(z => z === 'outside' || ZONES[z].floor < H.f || ZONES[z].floor === H.f && full, false); caps[H.f].visible = H.up > .05; gl.clippingPlanes = [...plot, plane(0, -1, 0, c)]; gl.render(scene, cam); caps[H.f].visible = false;
   if (!full) { ink.background = null; INK.forEach((g, f) => g.visible = f === H.f); gl.render(ink, cam); INK.forEach(g => g.visible = true); ink.background = PAPER; }
@@ -229,12 +232,12 @@ function frame(t) {
     const aim = near ? 1.5 * d.way * Math.sign(d.other - d.hinge) * (d.axis === 'x' ? 1 : -1) : 0; d.a += (aim - d.a) * Math.min(1, dt * 5); d.o.rotation.y = d.a;
   }
   const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / 1.6); const e = part * part * (3 - 2 * part); for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }
-  if (pic) return; label(); drawMap(); neighbours(); if (H.k) return drawHouse();
+  if (pic) return; label(); drawMap(); neighbours(); if (H.k) { dim.visible = false; return drawHouse(); }
   const ready = Z[here]?.root?.parent && (started || Z.main?.root?.parent), part1 = (share('outside') + share('main')) / 2; if (!started) { seen = Math.min(1, seen + Math.max(0, part1 - seen) * Math.min(1, dt * 4) + (ready ? dt : 0)); }
   if (!ready) drawn = 0; else if (drawn < 1 && (started || seen > .995)) { drawn = Math.min(1, drawn + (calm ? 1 : dt / (started ? .8 : 1.8))); if (drawn === 1 && !started) { $('wait').hidden = true; $('door').hidden = $('see').hidden = false; } }
   if (!started) { const p = seen * .9 + shown() * .1; $('pct').textContent = Math.floor(p * 100 + 1e-6) + '%'; $('line').firstChild.style.transform = `scaleX(${p})`; }      // 100% only when the real house has replaced the drawing
   if (drawn < 1) { gl.clippingPlanes = started ? [] : [plane(0, -1, 0, .3 + seen * 12.5)]; gl.render(ink, cam); gl.clippingPlanes = []; if (!drawn) return; gl.setScissorTest(true); gl.setScissor(0, 0, innerWidth * shown(), innerHeight); }
-  reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); gl.render(scene, cam); gl.setScissorTest(false);
+  dim.visible = false; reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); dims(); gl.render(scene, cam); gl.setScissorTest(false);
 }
 load('main'); size(); view('front'); say(); gl.setAnimationLoop(frame);
 window.room = { THREE, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
