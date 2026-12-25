@@ -58,7 +58,7 @@ const HOUSE = (() => {
   box(2, 'paving', [10290, -90, 16200, 16340], 7330, 7425, { walk: 1 }); box(2, 'ceiling', [10290, -90, 16200, 16340], 7180, 7330);           // terrace
   box(3, 'ceiling', [-90, -90, 4890, 16340], ROOF, 10950);
   box(3, 'ceiling', [4890, -90, 10290, 14340], ROOF, 10950);
-  box(3, 'white', [7350, 2250, 9550, 4400], 10950, 12000);                         // lift top: white (photos 415, 417)
+  box(3, 'white', [7350, 2250, 9550, 4400], 10950, 11900);                         // lift top: white, its rim is in walls.py (photos 389, 392, 415, 417)
 
   // ---------- stairs: 150 mm risers, 275 mm treads ----------
   function flight(f, x0, x1, y, dir, z, n, gx) {
@@ -146,7 +146,7 @@ const HOUSE = (() => {
   const SFW = [[890, 3890, 300, 2750, 'w'], [5370, 6870, 0, 1050, 'xt']];                              // laundry has no window (owner)
   wall(2, 'white', [-100, -100, 4900, 100], 7500, 11600, SFW.slice(0, 1));
   wall(2, 'white', [4900, -100, 11500, 100], 7500, 11300, SFW.slice(1));
-  wall(2, 'white', [-100, 100, 100, 16150], 7500, 11600, as(S2, 'w'));
+  wall(2, 'white', [-100, 100, 100, 16150], 7500, 10950, as(S2, 'w'));
   wall(2, 'white', [-100, 16150, 4900, 16350], 7500, 11600, [[3150, 4050, 300, 2750, 'w']]);
   box(2, 'white', [4700, 14150, 4900, 16150], ROOF, 11600);                        // the roof is one open floor; only this short piece at the front (photos 381, 391, 415)
   const W4 = [6010, 9010, 1000, 2750], SD = [[5950, 9550, 0, 2750], [10520, 13520, 0, 2750]], LD = [1300, 2150, 0, 2750];
@@ -164,7 +164,8 @@ const HOUSE = (() => {
 
   // ---------- outside skin and finishes ----------
   const skin = (f, r, z0, z1, ops) => wall(f, 'white', r, z0, z1, as(ops, 'o'));
-  skin(1, [-550, -100, -100, 16350], 3000, 7500, S1); skin(2, [-550, -100, -100, 16350], 7500, 11600, S2);
+  skin(1, [-550, -100, -100, 16350], 3000, 7500, S1); skin(2, [-550, -100, -100, 16350], 7500, 10950, S2);
+  for (const r of [[-550, -100, -250, 16350], [-250, -100, -100, 100], [-250, 16150, -100, 16350]]) box(2, 'white', r, 10950, 11600);      // low wall round the roof: 30 cm thick, so the roof floor runs on over the wall below (photos 396, 413, 415)
   skin(1, [15900, -100, 16350, 16350], 3000, 7425, [[1100, 5050, -900, 2750], ...N1]);      // the upper floors hang down to 3.0 m (measured on photos 22, 56, 58)
   for (const r of [[-548, 14352, 4898, 16348], [10102, 14352, 16348, 16348], [10302, 14282, 15698, 14352]]) box(1, 'white', r, 3001, 3060);      // the last one runs into the wall, so no 1 mm line can open above the glass doors                 // their undersides at the front
   for (const x of [4700, 10100]) { box(1, 'white', [x, x < 5000 ? 14350 : 16050, x + 200, 16150], 3000, 3900); box(1, 'white', [x, 16150, x + 200, 16350], 3000, 3500); }
@@ -199,7 +200,10 @@ const HOUSE = (() => {
   for (const r of [[-2200, -3100, -2000, 20300], [20800, -3100, 21000, 20300], [-2000, -3100, 20800, -2950]]) box(0, 'boundary', r, ROAD, 1300);
   box(0, 'paving', [-2000, 9870, -100, 14330], ROAD, -170, { walk: 1 }); box(0, 'paving', [-2000, 14180, -890, 14420], ROAD, -120, { walk: 1 });      // tiled yard outside the utility door, and the gate step
   box(0, 'boundary', [-890, 14130, -100, 14330], ROAD, 1450);                        // grey wall beside the gate
-  box(0, 'boundary', [5860, -2945, 9410, -1995], ROAD, 2450); box(0, 'boundary', [9410, -2945, 15480, -790], ROAD, 2450);      // servant quarters: electrical room, servant's room and toilet (plan of 25 Dec; height assumed)
+  box(0, 'boundary', [5860, -2945, 9410, -1995], ROAD, 2450); // servant quarters (plan of 25 Dec; height assumed): the electrical room is closed, the servant's room and its toilet can be walked into
+  box(0, 'paving', [8950, -1975, 9410, -790], ROAD, -200, { walk: 1 }); box(0, 'paving', [9410, -2945, 15480, -790], ROAD, -100, { walk: 1 });      // step and floor
+  for (const r of [[9410, -2945, 15480, -2745], [9410, -2745, 9610, -1820], [9410, -1000, 9610, -790], [9610, -990, 10770, -790], [11970, -990, 14230, -790], [14970, -990, 15480, -790], [15280, -2745, 15480, -990], [13970, -2745, 14120, -990]]) box(0, 'boundary', r, ROAD, 2450);
+  box(0, 'boundary', [10770, -990, 11970, -790], ROAD, 800); box(0, 'boundary', [10770, -990, 11970, -790], 2000, 2450);      // under and over the window
   box(0, 'hedge', [10700, 19550, 20800, 20150], ROAD, 500);
   for (let i = 0; i < 17; i++) box(0, 'paving', [17600, 6300 + i * 780, 18600, 6850 + i * 780], ROAD, ROAD + 20, { walk: 1 });
 
@@ -209,6 +213,7 @@ const HOUSE = (() => {
     ['Living', 0, [9550, 100, 15700, 5750], [1, -.35]], ['Drawing', 0, [8010, 5950, 15700, 14150], [.35, -1]], ['Dining', 0, [100, 5950, 8010, 9900], [-1, 0]],
     ["Parents' bedroom", 0, [100, 100, 4700, 4150], [-.4, -1]], ["Parents' toilet", 0, [100, 4300, 3350, 5800], [-1, 0]], ['Kitchen', 0, [1760, 10100, 5910, 14150], [0, 1]], ['Utility', 0, [100, 10100, 1610, 14150], [0, 1]],
     ['Puja', 0, [6060, 10100, 7860, 12050], [0, 1]], ['Pantry', 0, [6060, 12200, 7860, 14150], [1, 0]], ['Powder', 0, [7550, 100, 9350, 2250], [1, 0]],
+    ['Servant room', 0, [9610, -2745, 13970, -990], [1, -.12]], ['Servant toilet', 0, [14120, -2745, 15280, -990], [.55, -1]],
     ['Family lounge', 1, [4900, 4650, 10100, 11400], [0, 1]], ['Balcony', 1, [4900, 11600, 10100, 14150], [0, 1]],
     ['Master bedroom', 1, [100, 100, 4700, 6990], [-.3, -1]], ['Master closet', 1, [100, 11290, 4700, 16150], [0, 1]], ['Master passage', 1, [2900, 7140, 4700, 11140], [0, 1]], ['Master toilet', 1, [100, 7140, 2750, 11140], [0, -1]],
     ["Children's bedroom", 1, [10300, 10100, 15700, 16150], [1, .6]], ["Children's dress", 1, [10300, 5950, 12950, 9900], [0, -1]], ["Children's toilet", 1, [13100, 5950, 15700, 9900], [0, -1]],
