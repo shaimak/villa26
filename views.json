@@ -372,5 +372,77 @@
    -2.55,
    -0.05
   ]
+ },
+ "roof": {
+  "name": "Roof",
+  "zone": "outside",
+  "floor": 3,
+  "z": 10.955,
+  "at": [
+   6.6,
+   9.4,
+   -2.5,
+   -0.1
+  ]
+ },
+ "roof2": {
+  "name": "Roof, towards the front",
+  "zone": "outside",
+  "floor": 3,
+  "z": 10.955,
+  "at": [
+   5.2,
+   8.2,
+   2.9,
+   -0.08
+  ]
+ },
+ "side": {
+  "name": "Side yard",
+  "zone": "outside",
+  "floor": 0,
+  "z": -0.28,
+  "at": [
+   18.1,
+   15.4,
+   0.12,
+   0.02
+  ]
+ },
+ "side2": {
+  "name": "Side yard, from the back",
+  "zone": "outside",
+  "floor": 0,
+  "z": -0.28,
+  "at": [
+   19.2,
+   -1.6,
+   2.72,
+   0.04
+  ]
+ },
+ "alley": {
+  "name": "Side alley",
+  "zone": "outside",
+  "floor": 0,
+  "z": -0.17,
+  "at": [
+   -1.15,
+   12.9,
+   -0.06,
+   0.02
+  ]
+ },
+ "yard": {
+  "name": "Back yard",
+  "zone": "outside",
+  "floor": 0,
+  "z": -0.3,
+  "at": [
+   -1.2,
+   -1.7,
+   -1.62,
+   0.1
+  ]
  }
 }
