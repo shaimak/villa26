@@ -156,12 +156,12 @@ addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', ()
 const el = gl.domElement, ray = new THREE.Raycaster();
 const pts = new Map(); let gap = 0; const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }, near = f => { if (H.on) H.dist = clamp(H.dist * f, .35, 1.3); else { zoom = clamp(zoom * f, .35, 1.25); size(); } };
 el.addEventListener('pointerdown', e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); el.setPointerCapture?.(e.pointerId); document.body.classList.add('drag'); if (pts.size > 1) { gap = spread(); down = null; } else down = { x: e.clientX, y: e.clientY, far: 0 }; });
-el.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY; if (pts.size > 1) { const g = spread(); near(gap / g); gap = g; return; } if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; down.far += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (trip.length) return; if (H.on) { H.az -= dx * .005; H.el = clamp(H.el + dy * .004, .5, 1.5); } else { yaw += dx * .004; pitch = clamp(pitch + dy * .004, -1.3, 1.3); } });
+el.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY; if (pts.size > 1) { const g = spread(); near(gap / g); gap = g; return; } if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; down.far += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (trip.length) return; if (H.on) { H.az -= dx * .005; H.tilt = 0; H.el = clamp(H.el + dy * .004, H.f === ALL ? .12 : .5, 1.5); } else { yaw += dx * .004; pitch = clamp(pitch + dy * .004, -1.3, 1.3); } });
 const lift = e => { pts.delete(e.pointerId); if (!pts.size) document.body.classList.remove('drag'); }; el.addEventListener('pointercancel', e => { lift(e); down = null; });
 addEventListener('wheel', e => { e.preventDefault(); near(Math.exp(e.deltaY * .002)); }, { passive: false });   // scroll or pinch looks closer instead of scaling the page
 el.addEventListener('pointerup', e => {
   lift(e); if (!down) return; const tap = down.far < 8; down = null; if (!tap) return; ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam);
-  if (H.on) { const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -LEVEL[H.f] / 1000), new THREE.Vector3()), r = p && ROOMS.find(r => r.f === H.f && p.x * 1000 > r.r[0] && p.x * 1000 < r.r[2] && p.z * 1000 > r.r[1] && p.z * 1000 < r.r[3]); if (r && H.k > .95) into(r); return; }
+  if (H.on) { if (H.f === ALL) return; const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -LEVEL[H.f] / 1000), new THREE.Vector3()), r = p && ROOMS.find(r => r.f === H.f && p.x * 1000 > r.r[0] && p.x * 1000 < r.r[2] && p.z * 1000 > r.r[1] && p.z * 1000 < r.r[3]); if (r && H.k > .95) into(r); return; }
   if (trip.length || drawn < 1) return; const h = ray.intersectObject(root, true).find(h => !/^(glass|trees|curtain|closed)/.test(h.object.name) && h.object.visible && h.object.parent.visible); if (h) { goal = { x: h.point.x * 1000, y: h.point.z * 1000, d: 1e9, t: 0 }; begin(); } });
 function size() { gl.setSize(innerWidth, innerHeight); const p = gl.getPixelRatio(); U.res.value.set(innerWidth * p, innerHeight * p); mir.setSize(innerWidth * p * .6 | 0, innerHeight * p * .6 | 0); cam.aspect = innerWidth / innerHeight; cam.fov = (innerWidth < innerHeight ? 78 : 62) * zoom; cam.updateProjectionMatrix(); H.move = true; } addEventListener('resize', size);
 function step(dx, dy) { const ox = me.x, oy = me.y, oz = me.z; HOUSE.step(me, dx, dy); if (!isFinite(me.z) || sw.slides && here === 'main' && me.z < 500 && me.x > 9700 && (oy - 5980) * (me.y - 5980) <= 0) Object.assign(me, { x: ox, y: oy, z: oz }); return Math.hypot(me.x - ox, me.y - oy); }
@@ -178,28 +178,30 @@ const INK = [0, 1, 2, 3].map(f => {
 });
 
 // ---------- the whole house: everything above the chosen floor lifts off and you look down into the furnished rooms
-const H = { on: false, k: 0, f: 0, want: 0, open: 1, az: .27, el: .95, dist: 1, y: 0, bye: false }, floorZones = f => Object.keys(ZONES).filter(z => z !== 'outside' && ZONES[z].floor === f), whole = f => floorZones(f).every(z => Z[z]?.root?.parent);
-$('tabs').innerHTML = [2, 1, 0].map(f => `<button type="button" data-f="${f}">${FLOORS[f]}</button>`).join('') + '<button type="button" class="out" id="out">Outside</button>';
+const H = { on: false, k: 0, f: 0, want: 0, open: 1, az: .27, el: .95, dist: 1, y: 0, bye: false }, floorZones = f => Object.keys(ZONES).filter(z => z !== 'outside' && ZONES[z].floor === f), ALL = 3, BASE = [...LEVEL.map(v => v / 1000), 4.4], whole = f => f === ALL || floorZones(f).every(z => Z[z]?.root?.parent);
+$('tabs').innerHTML = [ALL, 2, 1, 0].map(f => { const [a, b] = (FLOORS[f] || 'Whole villa').split(' '); return `<button type="button" data-f="${f}" aria-label="${a} ${b}">${a}<s> ${b}</s></button>`; }).join('') + '<button type="button" class="out" id="out">Outside</button>';
 $('pins').innerHTML = ROOMS.map((r, i) => `<button type="button" data-r="${i}" data-f="${r.f}" class="${r.v.length ? '' : 'bare'}" ${r.v[0] ? `data-v="${r.v[0]}"` : ''}>${r.name}</button>`).join('');
 $('ang').innerHTML = Object.keys(VIEWS).map(k => `<button type="button" data-v="${k}" aria-label="Stand here: ${VIEWS[k].name}" title="${VIEWS[k].name}"></button>`).join('');
 $('ang').onclick = e => { const k = e.target.dataset?.v; if (k) { pic = false; view(k); } };
 $('pins').onclick = e => { const r = e.target.dataset?.r; if (r) into(ROOMS[r]); };
-$('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'out') { H.want = 0; view('front'); house(false); } else pick(+b.dataset.f); };
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'out') { view('front'); house(false); } else pick(+b.dataset.f); };
 const pins = [...document.querySelectorAll('#pins button')];
-function pick(f) { H.want = f; if (phone) for (const z in Z) if (z !== 'outside' && ZONES[z].floor !== f) drop(z); floorZones(f).forEach(load); document.querySelectorAll('#tabs [data-f]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === f)); }
+function pick(f) { H.want = f; H.tilt = f === ALL ? .62 : H.el < .8 ? .95 : 0; if (phone && f !== ALL) for (const z in Z) if (z !== 'outside' && ZONES[z].floor !== f) drop(z); (f === ALL ? ['lounge'] : floorZones(f)).forEach(load);      // the lounge holds the front balcony
+  document.querySelectorAll('#tabs [data-f]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === f)); }
 function into(r) { if (r.v.length) view(r.v[0]); else { const x = (r.r[0] + r.r[2]) / 2, y = (r.r[1] + r.r[3]) / 2, z = LEVEL[r.f]; stand(x, y, z, Math.atan2(-r.look[0], -r.look[1]), -.1, zoneAt(x / 1000, y / 1000, z / 1000 + 1.2)); show(); } house(false); }
 function house(on) {
   if (on) { begin(); if (pic) { pic = false; show(); } H.on = true; H.bye = false; Object.assign(H, { f: H.k ? H.f : storey(), az: .27, el: .95, dist: 1 }); trip = []; goal = null; pick(H.k ? H.want : H.f); }
-  else { H.want = storey(); H.bye = true; if (!Z[here]?.root) { const h = here; here = null; enter(h); } }
+  else { H.want = H.f === ALL && here === 'outside' ? ALL : storey(); H.bye = true; if (!Z[here]?.root) { const h = here; here = null; enter(h); } }
   $('menu').hidden = !on; $('rooms').hidden = $('bar').hidden = on; $('rooms').setAttribute('aria-expanded', on); $(on ? 'shut' : 'rooms').focus({ preventScroll: true });
 }
 $('rooms').onclick = $('see').onclick = () => house(true); $('shut').onclick = () => house(false); addEventListener('keydown', e => { if (e.key === 'Escape' && H.on && !H.bye) house(false); });
 const pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), t: new THREE.Vector3() }, UP = new THREE.Vector3(0, 1, 0);
-function fly(dt) {                                                                    // blends the camera between standing in a room and looking down on the house
+function fly(dt) {
+  if (H.tilt) { H.el += (H.tilt - H.el) * Math.min(1, dt * 4); if (Math.abs(H.tilt - H.el) < .01) H.tilt = 0; }      // the closed villa is seen from lower down, so its walls show too                                                                    // blends the camera between standing in a room and looking down on the house
   if (H.bye && H.f === H.want && H.open > .99) H.on = H.bye = false;
-  const v = calm ? 99 : 1; H.k = clamp(H.k + (H.on ? 1 : -1) * v * dt / 1.7, 0, 1); H.open = clamp(H.open + (H.f === H.want ? 1 : -1) * v * dt / .55, 0, 1); if (!H.open) H.f = H.want; H.y += (LEVEL[H.f] / 1000 - H.y) * Math.min(1, dt * 6);
-  if (!H.k) { H.y = LEVEL[H.f] / 1000; if (cam.view) { cam.clearViewOffset(); size(); } return; }
-  const e = ease(H.k), tall = innerWidth < innerHeight, fov = tall ? 45 : 30, h = Math.tan(fov * Math.PI / 360), W = innerWidth, side = tall ? 0 : Math.min(260, W * .2), d = Math.max(12.2 / h, (tall ? 11.8 : 13.6) / (h * (W - side) / innerHeight)) * H.dist; pose.t.set(8.4, H.y, 9.8);
+  const v = calm ? 99 : 1; H.k = clamp(H.k + (H.on ? 1 : -1) * v * dt / 1.7, 0, 1); H.open = H.f === ALL && H.want !== ALL ? 0 : clamp(H.open + (H.f === H.want ? 1 : -1) * v * dt / .55, 0, 1); if (!H.open) H.f = H.want; H.y += (BASE[H.f] - H.y) * Math.min(1, dt * 6);
+  if (!H.k) { H.y = BASE[H.f]; if (cam.view) { cam.clearViewOffset(); size(); } return; }
+  const e = ease(H.k), tall = innerWidth < innerHeight, fov = tall ? 45 : 30, h = Math.tan(fov * Math.PI / 360), W = innerWidth, side = tall ? 0 : Math.min(260, W * .2), d = Math.max(12.2 / h, (tall ? 11.8 : 13.6) / (h * (W - side) / innerHeight)) * H.dist * (H.f === ALL ? 1.1 : 1); pose.t.set(8.4, H.y, H.f === ALL ? 8.6 : 9.8);
   pose.p.set(Math.cos(H.el) * Math.sin(H.az), Math.sin(H.el), Math.cos(H.el) * Math.cos(H.az)).multiplyScalar(d).add(pose.t); pose.q.setFromRotationMatrix(pose.m.lookAt(pose.p, pose.t, UP)); H.up = (d * Math.sin(H.el) + 7) * e * ease(H.open);
   cam.position.lerp(pose.p, e); cam.quaternion.slerp(pose.q, ease(clamp(H.k * 2.1, 0, 1)));      // turns level only near the floor, so you never look at empty air on the way
   cam.fov = lerp((tall ? 78 : 62) * zoom, fov, e); cam.near = .05 + e * 4; cam.far = 90 + e * 160; cam.setViewOffset(W, innerHeight, -side / 2 * e, (tall ? 24 : 0) * e, W, innerHeight); cam.updateMatrixWorld();
@@ -207,9 +209,10 @@ function fly(dt) {                                                              
 const plane = (x, y, z, c) => new THREE.Plane(new THREE.Vector3(x, y, z), c);
 const HAZE = new THREE.Color('#c9dae9'), back = new THREE.Color();
 function drawHouse() {
-  const e = ease(H.k), m = 70 * (1 - ease(clamp(H.k * 1.5, 0, 1))), c = LEVEL[H.f] / 1000 + CUT, full = whole(H.f), plot = [plane(1, 0, 0, 1.9 + m), plane(-1, 0, 0, 20.9 + m), plane(0, 0, 1, .35 + m), plane(0, 0, -1, 20.6 + m)];      // the garden is trimmed to the plot, like a model on its base
+  const e = ease(H.k), m = 70 * (1 - ease(clamp(H.k * 1.5, 0, 1))), c = LEVEL[H.f] / 1000 + CUT, full = whole(H.f), plot = [plane(1, 0, 0, 1.9 + m), plane(-1, 0, 0, 20.9 + m), plane(0, 0, 1, (H.f === ALL ? 3.12 : .35) + m), plane(0, 0, -1, 20.6 + m)];      // the garden is trimmed to the plot, like a model on its base
   root.traverseVisible(o => { if (o.material?.uniforms) o.material.uniforms.on.value = 0; }); const set = (f, land) => { for (const z in Z) if (Z[z].root) Z[z].root.visible = f(z); Z.outside?.root?.traverse(o => { if (o.isMesh) o.visible = /^(garden|trees|door)/.test(o.name) === land; }); };
-  scene.background = back.lerpColors(HAZE, PAPER, clamp(H.k * 2, 0, 1)); set(z => z === 'outside', true); gl.clippingPlanes = plot; gl.render(scene, cam); gl.autoClear = false; scene.background = null;      // garden first, whole; then the house up to the cut
+  scene.background = back.lerpColors(HAZE, PAPER, clamp(H.k * 2, 0, 1)); set(z => z === 'outside', true); if (H.f === ALL) Z.outside?.root?.traverse(o => { if (/^trees/.test(o.name)) o.visible = false; }); gl.clippingPlanes = plot; gl.render(scene, cam); gl.autoClear = false; scene.background = null;      // garden first, whole; then the house up to the cut
+  if (H.f === ALL) { set(() => true, false); gl.render(scene, cam); set(z => z === 'outside', true); Z.outside?.root?.traverse(o => { if (o.isMesh) o.visible = /^trees/.test(o.name); }); gl.clippingPlanes = [plot[0], plot[1], plane(0, 0, 1, -.2 + m), plot[3]]; gl.render(scene, cam); gl.autoClear = true; gl.clippingPlanes = []; scene.background = SKY; Z.outside?.root?.traverse(o => { if (o.isMesh) o.visible = true; }); return; }      // closed, roof on, with the servant quarters behind it
   set(z => z === 'outside' || ZONES[z].floor < H.f || ZONES[z].floor === H.f && full, false); caps[H.f].visible = H.up > .05; gl.clippingPlanes = [...plot, plane(0, -1, 0, c)]; gl.render(scene, cam); caps[H.f].visible = false;
   if (!full) { ink.background = null; INK.forEach((g, f) => g.visible = f === H.f); gl.render(ink, cam); INK.forEach(g => g.visible = true); ink.background = PAPER; }
   if (c + H.up < cam.position.y + 3 || H.k < .5) { set(() => true, false); root.position.y = H.up; gl.clippingPlanes = [...plot, plane(0, 1, 0, -c - H.up)]; gl.render(scene, cam); root.position.y = 0; root.updateMatrixWorld(true); }
@@ -217,7 +220,7 @@ function drawHouse() {
 }
 const spot = new THREE.Vector3();
 function label() { if (H.on) point(needles[1], -compass(H.az));
-  const on = H.on && !H.bye && H.k > .97 && H.open > .97; $('pins').classList.toggle('off', !on); if (!H.on) return; const n = busy && Math.round(done / busy * 100); $('tip').textContent = whole(H.f) ? 'Choose a room to go there.' : `Loading this floor, ${n}%`;
+  const on = H.on && !H.bye && H.k > .97 && H.open > .97; $('pins').classList.toggle('off', !on); if (!H.on) return; const n = busy && Math.round(done / busy * 100); $('tip').textContent = H.f === ALL ? (phone ? 'Drag to turn. Pinch to zoom.' : 'Drag to turn. Scroll to zoom.') : whole(H.f) ? 'Choose a room to go there.' : `Loading this floor, ${n}%`;
   const m = $('menu'), o = H.bye ? 0 : clamp((H.k - .45) * 3, 0, 1); m.style.opacity = o; if (!on) return; const put = [];
   for (const b of pins) { const r = ROOMS[b.dataset.r]; b.hidden = r.f !== H.f; if (b.hidden || !b.offsetWidth) continue; spot.set((r.r[0] + r.r[2]) / 2000, LEVEL[r.f] / 1000 + .4, (r.r[1] + r.r[3]) / 2000).project(cam); const w = b.offsetWidth / 2 + 3, h = b.offsetHeight / 2 + 3; let x = (spot.x + 1) / 2 * innerWidth, y = (1 - spot.y) / 2 * innerHeight; for (let i = 0; i < put.length; i++) { const q = put[i]; if (Math.abs(q.x - x) < q.w + w - .1 && Math.abs(q.y - y) < q.h + h - .1) { y = q.y + q.h + h; i = -1; } } put.push({ x, y, w, h }); b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; }
 }
