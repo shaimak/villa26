@@ -1,21 +1,20 @@
 // Sliding partition between the living and the drawing room: several designs, drawn in code. Metres; x south to north, y height, z back to road
-import { LOOKS, METAL, lookKit } from './looks.js?s=f1bc343f';
-const X0 = 9.95, XW = 7.35, X1 = 15.69, H = 2.43, BEAM = .09, TOP = 2.997, LAP = .04, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
+import { LOOKS, LEVELS, lookKit } from './looks.js?s=7397524f';
+const X0 = 9.95, XW = 7.35, X1 = 15.69, H = 2.43, DOWN = 2.44, TOP = 2.997, LAP = .05, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
 // tracks: which track each door hangs on. hide: how many doors go away at the wall, the others stay at the far end. deep: second row behind the wall
 const SETS = {
-  stay: [      // five doors, 1.19 m wide. The numbers are the same as on the partition page
-    { name: '3 + 2 on two tracks', tracks: [0, 1, 0, 1, 0], hide: 3, deep: [1, 0, 0], look: 'champagne' },
+  stay: [      // five doors, 1.2 m wide and one 8 feet sheet high. The numbers are the same as on the partition page
+    { name: 'all 5 behind the wall, three tracks', tracks: [0, 1, 2, 1, 0], hide: 5, deep: [1, 1, 0, 0, 0], look: 'fins' },
     { name: '3 + 2 on three tracks', tracks: [0, 1, 2, 1, 0], hide: 3, deep: [0, 0, 0], look: 'fins' },
-    { name: 'all 5 behind the wall, three tracks', tracks: [0, 1, 2, 1, 0], hide: 5, deep: [1, 1, 0, 0, 0], look: 'silk' },
-    { name: 'all 5 behind the wall, five tracks', tracks: [0, 1, 2, 3, 4], hide: 5, deep: [0, 0, 0, 0, 0], look: 'smoke' },
-    { name: 'all 5 at the far end', tracks: [0, 1, 2, 3, 4], hide: 0, deep: [], look: 'arcs' }
+    { name: '3 + 2 on two tracks', tracks: [0, 1, 0, 1, 0], hide: 3, deep: [1, 0, 0], look: 'fins' },
+    { name: 'one track, 3 doors fixed', tracks: [0, 0, 0, 0, 0], hide: 2, deep: [1, 0], look: 'fins' }
   ]
 };
-export const DESIGN_LIST = SETS.stay.map((o, i) => ({ n: i + 1, name: o.name, look: o.look })), LOOK_LIST = LOOKS.map(({ id, name }) => ({ id, name }));
+export const DESIGN_LIST = SETS.stay.map((o, i) => ({ n: i + 1, name: o.name, look: o.look })), LOOK_LIST = LOOKS.map(({ id, name, level }) => ({ id, name, level: LEVELS[level] })), LOOK_FIRST = 'fins';
 export function sizes(o) {
   const T = o.tracks, n = o.doors = T.length, p = o.pitch || .048; o.hide ??= n; o.M = X0 + (o.ext || 0); o.n = Math.max(...T) + 1;
   const lap = T.slice(1).map((k, i) => k === T[i] ? 0 : LAP); const first = o.hide ? LAP : 0; o.w = (X1 - o.M + first + lap.reduce((s, v) => s + v, 0)) / n; o.closed = [o.M - first]; lap.forEach((l, i) => o.closed.push(o.closed[i] + o.w - l));
-  o.open = T.map((_, i) => i >= o.hide ? X1 - o.w : o.lift ? XW + .01 : o.M - .01 - o.w - o.deep[i] * (o.w + .02));
+  o.open = T.map((_, i) => i >= o.hide ? o.n === 1 ? o.closed[i] : X1 - o.w : o.lift ? XW + .01 : o.M - .01 - o.w - o.deep[i] * (o.w + (o.n === 1 ? 0 : .02)));
   o.y = k => o.lift ? 5.75 - .035 - k * p : 5.95 + .035 + k * p; o.face = o.lift || !o.hide ? 5.95 : o.y((o.bay ? n : o.n) - 1) + .035 + .075; return o;
 }
 export function place(o, s) {      // where every door is; s = 1 shut, 0 open
@@ -46,9 +45,10 @@ export function partitions({ THREE, root, room, env, plain = false, aniso = 4 })
     const o = list.find(q => q.n0 === n) || list[0], id = LOOKS.some(l => l.id === look) ? look : o.look; if (o === O && id === L) return; wipe(); O = o; L = id; const wall = () => six({ color: '#e6e0d6', roughness: .95 }), th = .075;
     if (!o.hide) ; else if (!o.lift) { box(part, wall(), XW, 0, o.face - th, o.M, 3, o.face); box(part, wall(), XW, 0, 5.951, XW + .03, 3, o.face - th); if (o.ext) box(part, wall(), X0, 0, 5.75, o.M, 3, 5.965); }
     else { box(part, wall(), XW, 3, o.y(o.n - 1) - .05, 15.7, 3.105, 5.749); box(part, wall(), X0, 3, 5.75, 15.7, 3.105, 5.934); }
-    const line = new THREE.MeshBasicMaterial({ color: '#1a1614' }), za = o.y(0) - .032, zb = o.y(o.n - 1) + .032, z = (za + zb) / 2, y0 = H + .008, cols = o.doors, metal = six(METAL[L]);      // the doors hang from a steel beam at 2.43 m; a fixed part closes the rest up to the ceiling
-    box(part, metal, o.M, y0, za, 15.7, H + BEAM, zb); for (const j of new Set(o.tracks)) box(part, line, o.M, y0 - .001, o.y(j) - .009, 15.7, y0, o.y(j) + .009);
-    for (let i = 0; i < cols; i++) { const g = new THREE.Group(), w = (15.7 - o.M) / cols; kit.draw(g, L, { w, y0: H + BEAM, y1: TOP, u0: i * w, over: 1 }); g.position.set(o.M + i * w, 0, z); part.add(g); }
+    // the ceiling comes down to 2.44 m along the tracks only: a finished strip, level with the living room wall behind and with the new thin wall in front. Tracks and steel are inside
+    const line = new THREE.MeshBasicMaterial({ color: '#1a1614' }), glow = new THREE.MeshBasicMaterial({ color: '#ffe9cb' }), flat = c => new THREE.MeshBasicMaterial({ color: c }), side = flat('#bcae9f'), under = flat('#a39485'), strip = [side, side, side, under, flat('#c8bbae'), flat('#d9c6b9')], z0 = 5.751, z1 = o.face;
+    box(part, strip, o.M, DOWN + .016, z0, 15.7, TOP, z1); box(part, strip, o.M, DOWN, z0 + .03, 15.7, DOWN + .016, z1 - .03); for (const [a, b] of [[z0 + .012, z0 + .03], [z1 - .03, z1 - .012]]) box(part, glow, o.M, DOWN + .008, a, 15.7, DOWN + .016, b);
+    for (const j of new Set(o.tracks)) box(part, line, o.M, DOWN - .001, o.y(j) - .009, 15.7, DOWN, o.y(j) + .009);
     for (let i = 0; i < o.doors; i++) { const g = new THREE.Group(); kit.draw(g, L, { w: o.w, y0: .012, y1: H, u0: o.closed[i] - X0 }); if (o.bay && i < o.doors - 1) box(g, six({ color: '#1f1a17', roughness: 1 }), o.w - .004, .012, -.008, o.w + .004, H, .008); const q = new THREE.Mesh(new THREE.PlaneGeometry(o.w, .34), new THREE.MeshBasicMaterial({ map: shade(), transparent: true, depthWrite: false })); q.rotation.x = -Math.PI / 2; q.position.set(o.w / 2, .0065, 0); g.add(q); part.add(g); leaves.push(g); }
     deco.position.z = o.face - 5.95; set(s);
   }
