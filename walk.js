@@ -204,7 +204,7 @@ async function tint() {      // the light of this time of the day
 }
 async function vehicles(on) {
   PARK.on = on; apply(); try { if (on && !PARK.ready) { tick(1); await (PARK.wait ||= fleet()); tick(-1); } else if (on && PARK.time !== time) await tint(); } catch (e) { console.error(e); PARK.wait = null; PARK.on = false; tick(-1); }
-  PARK.group.visible = PARK.on; const q = PARK.on && !pic && me.z < 1500 && spots.find(q => me.x > q.x0 - 1200 && me.x < q.x1 + 1200 && me.y > q.y0 - 1200 && me.y < q.y1 + 1200); if (q) { goal = null; trip = []; const [x, y, z, a, b] = q.step || [5600, 22600, -285, .35, -.12]; Object.assign(me, { x, y, z }); yaw = a; pitch = b; }      // too close, or standing where the car comes: a few steps back, so the whole car is in view
+  PARK.group.visible = PARK.on; const q = PARK.on && !pic && me.z < 1500 && spots.find(q => me.x > q.x0 - 1200 && me.x < q.x1 + 1200 && me.y > q.y0 - 1200 && me.y < q.y1 + 1200); if (q) { goal = settle = null; trip = []; const [x, y, z, a, b] = q.step || [5600, 22600, -285, .35, -.12]; Object.assign(me, { x, y, z }); yaw = a; pitch = b; }      // too close, or standing where the car comes: a few steps back, so the whole car is in view
   apply();
 }
 const panes = [], seenFrom = {}, mirror = () => {
