@@ -8,5 +8,6 @@
  "guest": {"name": "Guest bedroom", "floor": 2, "boxes": [[-0.03, -0.03, 7.32, 4.8, 9.7, 10.95]], "near": ["fun"], "eye": [2.4, 2.9, 9.4]},
  "office": {"name": "Office", "floor": 2, "boxes": [[-0.03, 9.7, 7.32, 4.8, 16.28, 10.95]], "near": ["fun"], "eye": [2.4, 14, 9.4]},
  "fun": {"name": "Entertainment", "floor": 2, "boxes": [[4.8, -0.03, 7.32, 10.2, 14.28, 10.95]], "near": ["lounge", "guest", "office"], "eye": [7.5, 9, 9.4]},
+ "servant": {"name": "Servant room", "floor": 0, "boxes": [[9.45, -2.9, -0.06, 15.4, -0.85, 3.65]], "near": [], "eye": [12.3, -1.6, 1.6]},
  "outside": {"name": "Garden, terrace and street", "floor": 0, "boxes": [], "near": [], "eye": [18.5, 8, 1.9]}
 }

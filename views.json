@@ -492,5 +492,53 @@
    1.0,
    -0.12
   ]
+ },
+ "servant": {
+  "name": "Servant room",
+  "zone": "servant",
+  "floor": 0,
+  "z": -0.1,
+  "at": [
+   13.5,
+   -1.35,
+   1.32,
+   -0.14
+  ]
+ },
+ "servant2": {
+  "name": "Servant room, from the door",
+  "zone": "servant",
+  "floor": 0,
+  "z": -0.1,
+  "at": [
+   9.95,
+   -1.4,
+   -1.4,
+   -0.12
+  ]
+ },
+ "servantbath": {
+  "name": "Servant bathroom",
+  "zone": "servant",
+  "floor": 0,
+  "z": -0.1,
+  "at": [
+   14.42,
+   -2.44,
+   -2.5,
+   -0.55
+  ]
+ },
+ "servantbath2": {
+  "name": "Servant bathroom, towards the tap",
+  "zone": "servant",
+  "floor": 0,
+  "z": -0.1,
+  "at": [
+   14.42,
+   -1.6,
+   -1.0,
+   -0.74
+  ]
  }
 }
