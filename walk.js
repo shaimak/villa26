@@ -182,7 +182,7 @@ async function fleet() {
 async function tint() {      // the pictures of this time of the day
   const t = time, files = [...new Set(PARK.pics.map(p => p.file))], maps = Object.fromEntries(await Promise.all(files.map(async f => [f, await tex('vehicles', f, !phone, t)]))); if (t !== time) { Object.values(maps).forEach(m => m.dispose()); return tint(); }
   for (const { o, file } of PARK.pics) { const m = o.material, k = m.emissive ? 'emissiveMap' : 'map', old = m[k]; m[k] = maps[file]; if (m.emissive) m.emissiveIntensity = TIMES[t].out || 1; else if (!/^shadow/.test(file)) m.color.setScalar(TIMES[t].out || 1); m.needsUpdate = true; if (old && !Object.values(maps).includes(old)) old.dispose(); }
-  const e = Z.outside?.rt?.texture; for (const m of PARK.env) { m.envMap = e || null; m.envMapIntensity = .8; m.needsUpdate = true; } mirror(); PARK.time = t;
+  const e = Z.outside?.rt?.texture; for (const m of PARK.env) { m.envMap = e || null; m.envMapIntensity = .3; m.needsUpdate = true; } mirror(); PARK.time = t;
 }
 async function vehicles(on) {
   PARK.on = on; apply(); try { if (on && !PARK.ready) { tick(1); await (PARK.wait ||= fleet()); tick(-1); } else if (on && PARK.time !== time) await tint(); } catch (e) { console.error(e); PARK.wait = null; PARK.on = false; tick(-1); }
@@ -264,7 +264,7 @@ function shoot(zone) {                                                          
   for (const o of z.rt2 ? z.wet : []) { o.material.envMap = z.rt2.texture; o.material.envMapIntensity = 1.6; o.material.needsUpdate = true; }
 }
 function around(z, e) {
-  const live = z.env.filter(o => o.material.metalness > .5 || /^glass/.test(o.name)); live.forEach(o => o.visible = false); const others = root.children.filter(c => c !== z.root && c !== Z.outside?.root); others.forEach(c => c.visible = false);
+  const live = z.env.filter(o => o.material.metalness > .5 || /^glass/.test(o.name)); live.forEach(o => o.visible = false); const others = root.children.filter(c => c !== z.root && c !== Z.outside?.root && c.visible); others.forEach(c => c.visible = false);
   const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.05, 60, rt); cc.position.set(e[0], e[2], e[1]); scene.add(cc);
   dim.visible = false; const lamps = []; z.root.traverse(o => { const k = o.isMesh && BRIGHT[o.name.replace(/\d+$/, '')]; if (k && o.material.color) lamps.push([o.material.color, o.material.color.clone(), k]); }); lamps.forEach(([c, , k]) => c.multiplyScalar(k)); cc.update(gl, scene); lamps.forEach(([c, old]) => c.copy(old));   // real lamps are far brighter than a picture can hold, which is what makes metal sparkle
   const out = pm.fromCubemap(rt.texture); rt.dispose(); scene.remove(cc); others.forEach(c => c.visible = true); live.forEach(o => o.visible = true);
