@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { partitions, DESIGN_LIST } from './partitions.js';
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
 let gl; try { gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { note('This browser cannot show 3D. Try Chrome or Safari on a newer device.'); throw e; }
@@ -251,13 +252,16 @@ function load(zone) {
     }
     await Promise.all(jobs); if (Z[zone] === z && CAB && /^(main|lounge|fun)$/.test(zone)) landing(zone, meshes); if (Z[zone] !== z) { (await Promise.all(Object.values(texOf))).forEach(m => m.dispose()); return tick(-1); }      // left the room before it had arrived
     if (zone === 'lounge') for (const o of meshes) if (o.name === 'shell') lidOff(o);
-    root.add(g.scene); if (zone === 'outside') { sliding(g.scene); dusk(); } shoot(zone); mirror(); apply(); tick(-1); if (z.time !== time || z.dir !== dir(zone)) recolour(zone);
+    root.add(g.scene); if (zone === 'outside') { sliding(g.scene); dusk(); } shoot(zone); if (zone === 'main' && z.time === time) syncPart(); mirror(); apply(); tick(-1); if (z.time !== time || z.dir !== dir(zone)) recolour(zone);
   }).catch(e => { if (Z[zone] !== z) return tick(-1); if (z.root) drop(zone); else delete Z[zone]; busy = done = 0; fail(e); setTimeout(() => { if (here === zone) { here = ''; enter(zone); } }, 3000); }); return z.ready;      // room failed: start it over
 }
 // Laminates: a rendered picture cannot hold lines a millimetre or two wide, so the pattern lies over the light as its own repeating picture (tools/laminate.py). Smaller copies for far away keep their contrast, so it still reads from across the room
 // Per area: pattern, strength, how much contrast the smaller copies keep, and a new colour (new laminate divided by the rendered one; the kitchen became dark brown after it was rendered)
-const BOLD = [1, 1, .9, .7, .45, .25, .1], CALM = [1, .8, .55, .4, .3, .2, .1], LAMINATE = { service: ['lamkit', 1.6, BOLD, [.234, .179, .145]], master: ['lammaster', .5, CALM], child: ['lamchild', .6, CALM], guest: ['lamchild', .6, CALM] }, WEAVE = {};
-function weave(m, [name, strong, KEEP, colour = [1, 1, 1]]) {
+const BOLD = [1, 1, .9, .7, .45, .25, .1], CALM = [1, .8, .55, .4, .3, .2, .1], LAMINATE = { service: ['lamkit', 1.6, BOLD], master: ['lammaster', .5, CALM], child: ['lamchild', .6, CALM], guest: ['lamchild', .6, CALM] }, WEAVE = {};
+// Colours of the kitchen's lower units: new laminate divided by the one it was rendered with, so they need no new pictures. The first one opens first
+const TONES = [['Dark brown', .234, .179, .145], ['Grey brown', .326, .308, .295], ['Taupe', .579, .596, .608]], TONE = { value: new THREE.Vector3() }, PLAIN = { value: new THREE.Vector3(1, 1, 1) }; let toneN = (() => { try { return +localStorage.getItem('kitchen') || 0; } catch { return 0; } })(); if (!TONES[toneN]) toneN = 0;
+function tone(n) { toneN = n; TONE.value.set(...TONES[n].slice(1)); try { localStorage.setItem('kitchen', n); } catch {} } tone(toneN);
+function weave(m, [name, strong, KEEP]) {
   const u = WEAVE[name] ||= { value: Object.assign(new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1), { needsUpdate: true }) };
   if (!u.wait) (u.wait = again(() => img.loadAsync(`detail/${name}.webp${V}`))).then(b => {
     let n = b.width, c = Object.assign(document.createElement('canvas'), { width: n, height: n }), g = c.getContext('2d', { willReadFrequently: true }), dev0 = 0; g.drawImage(b, 0, 0); let a = Float32Array.from({ length: n * n }, ((d) => (_, i) => d[i * 4] / 127.5 - 1)(g.getImageData(0, 0, n, n).data)); const maps = [];
@@ -267,8 +271,17 @@ function weave(m, [name, strong, KEEP, colour = [1, 1, 1]]) {
     }
     const t = new THREE.DataTexture(maps[0].data, b.width, b.width); t.mipmaps = maps; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = maxAn; t.needsUpdate = true; u.value = t;
   }).catch(e => { u.wait = null; console.warn(e); });
-  m.onBeforeCompile = s => { s.uniforms.weave = u; s.uniforms.weaveStrong = { value: strong }; s.uniforms.weaveColour = { value: new THREE.Vector3(...colour) }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _lam;varying vec3 vLam;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLam=_lam;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLam;uniform sampler2D weave;uniform float weaveStrong;uniform vec3 weaveColour;').replace('#include <map_fragment>', '#include <map_fragment>\nif(vLam.z>.5)diffuseColor.rgb*=laid;').replace('void main() {', 'void main() {\nvec3 laid=weaveColour*max(0.,1.+(texture2D(weave,vLam.xy).r*2.-1.)*weaveStrong);'); };
+  m.onBeforeCompile = s => { s.uniforms.weave = u; s.uniforms.weaveStrong = { value: strong }; s.uniforms.weaveColour = name === 'lamkit' ? TONE : PLAIN; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _lam;varying vec3 vLam;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLam=_lam;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLam;uniform sampler2D weave;uniform float weaveStrong;uniform vec3 weaveColour;').replace('#include <map_fragment>', '#include <map_fragment>\nif(vLam.z>.5)diffuseColor.rgb*=laid;').replace('void main() {', 'void main() {\nvec3 laid=weaveColour*max(0.,1.+(texture2D(weave,vLam.xy).r*2.-1.)*weaveStrong);'); };
 }
+// ---------- sliding partition: 0 is the one in the model, as rendered, and what opens first. The others are drawn in code (partitions.js), by day only, and built when somebody picks one
+const PART_ROOMS = /^(Living room|Drawing room)$/, SEEN = [[12.6, 3, 1.6], [12.4, 9.5, 1.6]]; let PT = null, partN = (() => { try { return +localStorage.getItem('partition') || 0; } catch { return 0; } })(); if (!DESIGN_LIST.some(o => o.n === partN)) partN = 0;
+const partShown = () => time === 'day' ? partN : 0, partHere = () => !pic && here === 'main' && PART_ROOMS.test($('place').textContent);
+function unpart() { if (!PT) return; PT.drop(); PT.rts.forEach(r => r.dispose()); PT = null; }
+function syncPart() {
+  const z = Z.main, n = partShown(); if (!z?.root?.parent) return; if (!n || PT?.room !== z.root) unpart(); if (!n) return;
+  if (!PT) { for (const p of z.slides || []) p.visible = false; const rts = SEEN.map(e => around(z, e)); PT = partitions({ THREE, root, room: z.root, env: rts.map(r => r.texture), plain: phone, aniso: maxAn }); PT.room = z.root; PT.rts = rts; } PT.choose(n); PT.set(part * part * (3 - 2 * part));
+}
+function partOption(n) { partN = n; try { localStorage.setItem('partition', n); } catch {} if (n && time !== 'day') setTime('day'); else syncPart(); apply(); }
 const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
 async function sharp(zone, big) {                                                   // swap pictures one by one so walking stays smooth
   const z = Z[zone]; if (phone || !z || z.big === big) return; z.big = big; await z.ready; const files = [...new Set(z.pics.map(p => p.file))].filter(f => f !== 'trees');
@@ -278,7 +291,7 @@ function swap(z, f, t) { for (const { o, file } of z.pics) if (file === f) { con
 async function recolour(zone, tell = () => {}) {      // same room, pictures of another time of the day. Computers change a room in one go, phones picture by picture to save memory
   const z = Z[zone], t = time; if (!z) return; await z.ready; if (Z[zone] === z && z.dir !== dir(zone)) return remake(zone); if (Z[zone] !== z || z.time === t) return; const files = [...new Set(z.pics.map(p => p.file))]; let n = 0; const one = f => tex(zone, f, false, t).then(m => { tell(++n / files.length); return [f, m]; }), ok = () => Z[zone] === z && time === t;
   if (phone) { for (const f of files) { const [, m] = await one(f); if (!ok()) return m.dispose(); swap(z, f, m); } } else { const all = await Promise.all(files.map(one)); if (!ok()) return all.forEach(a => a[1].dispose()); all.forEach(a => swap(z, ...a)); }
-  z.time = t; z.big = false; z.rt?.dispose(); z.rt2?.dispose(); return true;
+  z.time = t; z.big = false; z.rt?.dispose(); z.rt2?.dispose(); if (zone === 'main') syncPart(); return true;
 }
 // from one time of the day to the next the old picture lies over the view and melts away once the new one is complete. Whoever walks or looks round meanwhile is not held up: it goes at once
 let veiled = '', veilOff = 0; const stance = () => [me.x, me.y, me.z, yaw, pitch, zoom, pic, H.on, innerWidth].join();
@@ -308,7 +321,7 @@ async function choose(n) {
   const zone = here, l = DESIGNS[zone]?.list || [], c = l.find(o => o.n === n && (!o.times || o.times.includes(time))) || l.find(o => o.n === n); if (!c || c === design(zone)) return; chosen[zone] = n; try { localStorage.setItem('designs', JSON.stringify(chosen)); } catch {} apply(); if (c.times && !c.times.includes(time)) return setTime(c.times[0]);
   freeze(); await remake(zone); for (let i = 0; i < 4; i++) await Promise.race([new Promise(requestAnimationFrame), nap(300)]); if (design(zone) === c) melt(700);
 }
-function wipe(z) { root.remove(z.root); z.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; (m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map)?.dispose(); m.dispose(); const i = panes.indexOf(m); if (i >= 0) panes.splice(i, 1); } }); z.rt?.dispose(); z.rt2?.dispose(); }
+function wipe(z) { if (PT?.room === z.root) unpart(); root.remove(z.root); z.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; (m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map)?.dispose(); m.dispose(); const i = panes.indexOf(m); if (i >= 0) panes.splice(i, 1); } }); z.rt?.dispose(); z.rt2?.dispose(); }
 function drop(zone) { const z = Z[zone]; if (!z?.root) return; wipe(z); for (let i = doors.length; i--;) if (doors[i].zone === zone) doors.splice(i, 1); if (RIDE) { const f = ['main', 'lounge', 'fun'].indexOf(zone); if (f >= 0) RIDE.floors[f] = null; } delete Z[zone]; }
 const pm = new THREE.PMREMGenerator(gl), WOOD = new THREE.Color('#3a271a');
 function shoot(zone) {                                                              // photograph the room once from its middle; metal and polished things reflect that. Bathrooms get their own, from inside the bathroom
@@ -349,7 +362,7 @@ function dock() { if (small.matches) { $('sw').prepend($('ang')); $('more').befo
 $('where').onclick = () => { const on = !document.body.classList.contains('map'); fold('ctl', false); fold('map', on); }; $('more').onclick = () => { const on = !document.body.classList.contains('ctl'); if (on) fold('map', false); fold('ctl', on); }; $('all').onclick = () => { fold('ctl', false); house(true); };
 $('full').hidden = !document.fullscreenEnabled; $('full').onclick = () => { fold('ctl', false); document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }; addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; $('full').setAttribute('aria-pressed', on); $('full').lastChild.textContent = on ? 'Leave full screen' : 'Full screen'; });
 // no realistic picture to show here: the kitchen's wait for a new render (its cabinets became dark brown), and a room showing another design has none
-const noPic = () => $('place').textContent === 'Kitchen' || DESIGNS[here]?.room && design(here).n !== (DESIGNS[here].first ?? design(here).n);
+const noPic = () => PT && partHere() || $('place').textContent === 'Kitchen' || DESIGNS[here]?.room && design(here).n !== (DESIGNS[here].first ?? design(here).n);
 function say() { const n = busy && Math.round(done / busy * 100), w = busy && !Z[here]?.root?.parent; $('msg').textContent = w ? `Loading this room, ${n}%` : riding() ? 'The lift is moving.' : inCab(me.x, me.y) ? 'Choose a floor.' : pic ? innerWidth < innerHeight ? 'Realistic render. Turn the phone sideways to see it larger.' : 'Realistic render, a still picture from this spot.' : HINT; $('thin').hidden = !w || started < 1; $('thin').style.transform = `scaleX(${n / 100})`; $('head').classList.toggle('w', !!w); if (w && (innerWidth < 1181 || small.matches)) $('floor').textContent = `Loading, ${n}%`; else if (started) $('floor').textContent = 'Facing ' + facing(); }
 const storey = () => me.z > 9000 ? 3 : me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0;
 function show() {
@@ -363,10 +376,12 @@ function apply() {      // a switch belongs to the house, so rooms that load lat
   const cab = !pic && inCab(me.x, me.y); $('cars').hidden = !PARK || (pic ? !withCar() : here !== 'outside' || storey() > 0); if (PARK) { $('cars').lastChild.textContent = (PARK.on ? 'Hide ' : 'Show ') + (spots.length > 1 ? 'vehicles' : 'car'); $('cars').setAttribute('aria-pressed', PARK.on); } $('slides').hidden = pic || cab || here !== 'main'; $('closed').hidden = pic || cab || !Z[here]?.shut.length; options(); $('pic').hidden = cab || !havePics || noPic(); for (const k in sw) $(k).setAttribute('aria-pressed', sw[k]);
 }
 function options() {      // Option 1, 2, 3: only while you stand in the room they belong to
+  if (Z.main?.root && partHere()) { $('opt').hidden = false; const now = partShown(), key = ['partition', now, small.matches].join(); if ($('opt').dataset.k === key) return; $('opt').dataset.k = key; $('opt').innerHTML = [{ n: 0, name: 'as rendered' }, ...DESIGN_LIST].map(o => `<button type="button" data-p="${o.n}" aria-pressed="${o.n === now}" aria-label="Partition ${o.n || 'original'}: ${o.name}" title="${o.name}">${o.n ? (small.matches ? '' : 'Partition ') + o.n : 'Original'}</button>`).join(''); return; }
+  if (!pic && here === 'service' && $('place').textContent === 'Kitchen') { $('opt').hidden = false; const key = 'kitchen' + toneN; if ($('opt').dataset.k === key) return; $('opt').dataset.k = key; $('opt').innerHTML = TONES.map(([name], i) => `<button type="button" data-c="${i}" aria-pressed="${i === toneN}" aria-label="Lower cabinets: ${name}">${name}</button>`).join(''); return; }
   const d = DESIGNS[here], on = d && !pic && $('place').textContent === d.room, now = on && design(here); $('opt').hidden = !on; if (!on) return; const key = here + now.n; if ($('opt').dataset.k === key) return; $('opt').dataset.k = key; was = '';
   $('opt').innerHTML = d.list.filter((o, i, l) => l.findIndex(q => q.n === o.n) === i).map(o => `<button type="button" data-n="${o.n}" aria-pressed="${o.n === now.n}" aria-label="Option ${o.n}: ${o.name}" title="${o.name}">Option ${o.n}</button>`).join('');
 }
-$('opt').onclick = e => { const n = +e.target.closest('button')?.dataset.n; if (n) { choose(n); $('opt').querySelector(`[data-n="${n}"]`)?.focus({ preventScroll: true }); } };
+$('opt').onclick = e => { const c = e.target.closest('button')?.dataset.c; if (c !== undefined) { freeze(); tone(+c); apply(); $('opt').querySelector(`[data-c="${c}"]`)?.focus({ preventScroll: true }); requestAnimationFrame(() => melt(500)); return; } const q = e.target.closest('button')?.dataset.p; if (q !== undefined) { partOption(+q); $('opt').querySelector(`[data-p="${q}"]`)?.focus({ preventScroll: true }); return; } const n = +e.target.closest('button')?.dataset.n; if (n) { choose(n); $('opt').querySelector(`[data-n="${n}"]`)?.focus({ preventScroll: true }); } };
 const over = o => { if (!o.shot) { o.shot = new Image(); o.shot.onload = () => was = ''; o.shot.src = o.plan + V; } return o.shot.naturalWidth && o.shot; };      // the small plan shows the chosen design too
 const withCar = () => RENDERS.includes(cur);      // these realistic renders exist with the car as well (tools/car-stills.py)
 if (PARK) $('cars').onclick = () => { fold('ctl', false); vehicles(!PARK.on); if (pic) show(); };
@@ -403,7 +418,7 @@ function inside(dx, dy) {      // in the cabin and its doorway the cabin's own w
   if (free(me.x + dx, me.y)) me.x += dx; if (free(me.x, me.y + dy)) me.y += dy; me.z = LEVEL[RIDE.f] + (me.y < 4180 ? 12 : 0); return Math.hypot(me.x - ox, me.y - oy);
 }
 const doorway = (x, y) => RIDE?.ready && RIDE.k > .72 && Math.abs(me.z - LEVEL[RIDE.f]) < 400 && y > 4000 && y < 4700 && Math.abs(x - CAB.landingDoors.middle * 1000) < 190;
-function step(dx, dy) { const ox = me.x, oy = me.y, oz = me.z; if (RIDE?.ready && (inCab(ox, oy) || doorway(ox, oy) && (dy < 0 || oy < 4640) || doorway(ox + dx, oy + dy))) return inside(dx, dy); if (me.z > 9000) { if (top(me.x + dx, me.y)) me.x += dx; if (top(me.x, me.y + dy)) me.y += dy; me.z = LEVEL[3]; return Math.hypot(me.x - ox, me.y - oy); } HOUSE.step(me, dx, dy); if (oz > 2200 && oz < 2600 && me.z < 2000 && me.x > 7300 && me.x < 7600 && me.y < 1150) me.z = 2250; if (!isFinite(me.z) || parked(me.x, me.y, me.z) && !parked(ox, oy, oz) || CLOSED.some(q => me.x > q[0] - 150 && me.x < q[2] + 150 && me.y > q[1] - 150 && me.y < q[3] + 150) && !CLOSED.some(q => ox > q[0] - 150 && ox < q[2] + 150 && oy > q[1] - 150 && oy < q[3] + 150) || sw.slides && here === 'main' && me.z < 500 && me.x > 9700 && (oy - 5980) * (me.y - 5980) <= 0) Object.assign(me, { x: ox, y: oy, z: oz }); return Math.hypot(me.x - ox, me.y - oy); }
+function step(dx, dy) { const ox = me.x, oy = me.y, oz = me.z; if (RIDE?.ready && (inCab(ox, oy) || doorway(ox, oy) && (dy < 0 || oy < 4640) || doorway(ox + dx, oy + dy))) return inside(dx, dy); if (me.z > 9000) { if (top(me.x + dx, me.y)) me.x += dx; if (top(me.x, me.y + dy)) me.y += dy; me.z = LEVEL[3]; return Math.hypot(me.x - ox, me.y - oy); } HOUSE.step(me, dx, dy); if (oz > 2200 && oz < 2600 && me.z < 2000 && me.x > 7300 && me.x < 7600 && me.y < 1150) me.z = 2250; if (!isFinite(me.z) || parked(me.x, me.y, me.z) && !parked(ox, oy, oz) || CLOSED.some(q => me.x > q[0] - 150 && me.x < q[2] + 150 && me.y > q[1] - 150 && me.y < q[3] + 150) && !CLOSED.some(q => ox > q[0] - 150 && ox < q[2] + 150 && oy > q[1] - 150 && oy < q[3] + 150) || (PT ? here === 'main' && me.z < 500 && me.y !== oy && PT.blocks(me.x / 1000, oy / 1000, (me.y + Math.sign(me.y - oy) * 250) / 1000) : sw.slides && here === 'main' && me.z < 500 && me.x > 9700 && (oy - 5980) * (me.y - 5980) <= 0)) Object.assign(me, { x: ox, y: oy, z: oz }); return Math.hypot(me.x - ox, me.y - oy); }
 
 // ---------- the drawing: the villa's own measurements as lines on paper. It is what you see while something is loading
 const CUT = 2.28, ink = new THREE.Scene(), caps = []; ink.background = PAPER;
@@ -529,7 +544,7 @@ function frame(t) {
     const mid = (d.hinge + d.other) / 2, px = me.x / 1000, py = me.y / 1000, [gap, along] = d.axis === 'x' ? [px - d.at, py - mid] : [py - d.at, px - mid], near = Math.abs(me.z / 1000 - d.z) < 1 && Math.abs(gap) < (at ? .5 : 1.5) && Math.abs(along) < 1.1; if (near && !d.on) d.way = d.side || (gap > 0 ? -1 : 1); d.on = near;
     const aim = near ? 1.5 * d.way * Math.sign(d.other - d.hinge) * (d.axis === 'x' ? 1 : -1) : 0; d.a += (aim - d.a) * Math.min(1, dt * 5); d.o.rotation.y = d.a;
   }
-  const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / 1.6); const e = part * part * (3 - 2 * part); for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }
+  const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / (PT ? 2.6 : 1.6)); const e = part * part * (3 - 2 * part); PT?.set(e); if (!PT) for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }
   if (pic) return; label(); drawMap(); neighbours(); if (H.k) { dim.visible = false; return drawHouse(); }
   if (riding() && RIDE.k < .002) { picker(); alone(() => { glassWall(); gl.render(scene, cam); }); return; }
   const ready = Z[here]?.root?.parent && (started || Z.main?.root?.parent), part1 = (share('outside') + share('main')) / 2; if (!started) { seen = Math.min(1, seen + Math.max(0, part1 - seen) * Math.min(1, dt * 4) + (ready ? dt : 0)); }
@@ -539,4 +554,4 @@ function frame(t) {
   dim.visible = false; glassWall(); reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); dims(); gl.render(scene, cam); gl.setScissorTest(false);
 }
 dock(); small.addEventListener('change', dock); load('main').then(() => CAB && cabin()).catch(e => console.error(e)); size(); view('front'); say(); gl.setAnimationLoop(frame);
-window.room = { choose, design, ink, THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, GATES, RIDE, PARK, vehicles, call, walkTo, get goal() { return goal; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
+window.room = { get partition() { return PT; }, partOption, choose, design, ink, THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, GATES, RIDE, PARK, vehicles, call, walkTo, get goal() { return goal; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
