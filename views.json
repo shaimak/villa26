@@ -444,5 +444,53 @@
    -1.62,
    0.1
   ]
+ },
+ "porch": {
+  "name": "Front door",
+  "zone": "outside",
+  "floor": 0,
+  "z": -0.288,
+  "at": [
+   8.8,
+   19.7,
+   0,
+   0.03
+  ]
+ },
+ "cars": {
+  "name": "Car park",
+  "zone": "outside",
+  "floor": 0,
+  "z": -0.285,
+  "at": [
+   6.1,
+   20.2,
+   0.78,
+   0.02
+  ]
+ },
+ "garden": {
+  "name": "Garden",
+  "zone": "outside",
+  "floor": 0,
+  "z": -0.28,
+  "at": [
+   18.2,
+   18.95,
+   1.15,
+   0.03
+  ]
+ },
+ "store": {
+  "name": "Store",
+  "zone": "service",
+  "floor": 1,
+  "z": 2.25,
+  "at": [
+   9.1,
+   1.95,
+   1.0,
+   -0.12
+  ]
  }
 }

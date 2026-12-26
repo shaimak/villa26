@@ -174,7 +174,6 @@ function say() { const n = busy && Math.round(done / busy * 100), w = busy && !Z
 const storey = () => me.z > 9000 ? 3 : me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0;
 function show() {
   const name = pic || at ? group(cur) : nameHere(), like = Object.keys(VIEWS).filter(k => group(k) === name && (VIEWS[k].zone === here));
-  $('pic').style.display = name === 'Store' ? 'none' : '';      // no still picture of the store
   $('place').textContent = name; $('rooms').setAttribute('aria-label', 'See all floors. You are here: ' + name); document.querySelectorAll('#ang button').forEach(b => { b.hidden = like.length < 2 || !like.includes(b.dataset.v); b.setAttribute('aria-current', at && b.dataset.v === cur); }); document.querySelectorAll('#pins button').forEach(b => b.setAttribute('aria-current', ROOMS[b.dataset.r].name === name && +b.dataset.f === storey()));
   $('pic').setAttribute('aria-pressed', pic); $('pic').lastChild.textContent = pic ? 'Back to 3D' : 'Realistic render'; if (pic) { $('still').src = `${pics()}blender-${cur}.webp${V}`; $('still').alt = 'Realistic render: ' + VIEWS[cur].name; } $('still').hidden = !pic; $('climb').hidden = pic || !/^(Roof|Terrace)$/.test(name); $('climb').lastChild.textContent = small.matches ? name === 'Roof' ? 'To the terrace' : 'To the roof' : name === 'Roof' ? 'Down to the terrace' : 'Up to the roof'; apply(); say();
 }
