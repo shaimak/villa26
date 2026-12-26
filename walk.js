@@ -255,8 +255,9 @@ function load(zone) {
   }).catch(e => { if (Z[zone] !== z) return tick(-1); if (z.root) drop(zone); else delete Z[zone]; busy = done = 0; fail(e); setTimeout(() => { if (here === zone) { here = ''; enter(zone); } }, 3000); }); return z.ready;      // room failed: start it over
 }
 // Laminates: a rendered picture cannot hold lines a millimetre or two wide, so the pattern lies over the light as its own repeating picture (tools/laminate.py). Smaller copies for far away keep their contrast, so it still reads from across the room
-const LAMINATE = { service: 'lamkit', master: 'lammaster', child: 'lamchild', guest: 'lamchild' }, WEAVE = {}, KEEP = [1, 1, .9, .7, .45, .25, .1];
-function weave(m, name) {
+// Per area: pattern, strength, how much contrast the smaller copies keep, and a new colour (new laminate divided by the rendered one; the kitchen became dark brown after it was rendered)
+const BOLD = [1, 1, .9, .7, .45, .25, .1], CALM = [1, .8, .55, .4, .3, .2, .1], LAMINATE = { service: ['lamkit', 1, BOLD, [.27, .215, .18]], master: ['lammaster', .5, CALM], child: ['lamchild', .6, CALM], guest: ['lamchild', .6, CALM] }, WEAVE = {};
+function weave(m, [name, strong, KEEP, colour = [1, 1, 1]]) {
   const u = WEAVE[name] ||= { value: Object.assign(new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1), { needsUpdate: true }) };
   if (!u.wait) (u.wait = again(() => img.loadAsync(`detail/${name}.webp${V}`))).then(b => {
     let n = b.width, c = Object.assign(document.createElement('canvas'), { width: n, height: n }), g = c.getContext('2d', { willReadFrequently: true }), dev0 = 0; g.drawImage(b, 0, 0); let a = Float32Array.from({ length: n * n }, ((d) => (_, i) => d[i * 4] / 127.5 - 1)(g.getImageData(0, 0, n, n).data)); const maps = [];
@@ -266,7 +267,7 @@ function weave(m, name) {
     }
     const t = new THREE.DataTexture(maps[0].data, b.width, b.width); t.mipmaps = maps; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = maxAn; t.needsUpdate = true; u.value = t;
   }).catch(e => { u.wait = null; console.warn(e); });
-  m.onBeforeCompile = s => { s.uniforms.weave = u; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _lam;varying vec3 vLam;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLam=_lam;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLam;uniform sampler2D weave;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb*=mix(1.,texture2D(weave,vLam.xy).r*2.,step(.5,vLam.z));'); };
+  m.onBeforeCompile = s => { s.uniforms.weave = u; s.uniforms.weaveStrong = { value: strong }; s.uniforms.weaveColour = { value: new THREE.Vector3(...colour) }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _lam;varying vec3 vLam;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLam=_lam;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLam;uniform sampler2D weave;uniform float weaveStrong;uniform vec3 weaveColour;').replace('#include <map_fragment>', '#include <map_fragment>\nif(vLam.z>.5)diffuseColor.rgb*=laid;').replace('void main() {', 'void main() {\nvec3 laid=weaveColour*mix(1.,texture2D(weave,vLam.xy).r*2.,weaveStrong);'); };
 }
 const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
 async function sharp(zone, big) {                                                   // swap pictures one by one so walking stays smooth
