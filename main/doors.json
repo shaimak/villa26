@@ -1,1 +1,1 @@
-[{"name": "door0", "zone": "main", "axis": "y", "at": 14.225, "hinge": 8.25, "other": 9.35, "z": 0, "side": -1}, {"name": "door1", "zone": "main", "axis": "y", "at": 9.91, "hinge": 5.82, "other": 4.93, "z": 0, "side": 1}]
+[{"name": "door0", "zone": "main", "axis": "y", "at": 14.302, "hinge": 8.264, "other": 9.336, "z": 0.05, "side": -1}, {"name": "door1", "zone": "main", "axis": "y", "at": 9.932500000000001, "hinge": 5.792, "other": 4.958, "z": 0, "side": 1}]

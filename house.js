@@ -36,7 +36,7 @@ const HOUSE = (() => {
       const mid = (a + c) / 2;
       if (c - a >= 1200 && 'ws'.includes(k)) bar(mid - (c - a > 4000 ? 60 : 25), mid + (c - a > 4000 ? 60 : 25), s0, h);
       if (c - a > 4000) for (const q of [(a + mid) / 2, (mid + c) / 2]) bar(q - 30, q + 30, s0, h);      // front sliding door: four panels, double post in the middle
-      if (part === '4') for (const q of [(a + mid) / 2, (mid + c) / 2]) bar(q - 25, q + 25, s0, h);      // big terrace door: four panels (photos 328, 333, 338, 441)
+      if (part === '4') for (const q of [(a + mid) / 2, (mid + c) / 2]) bar(q - 25, q + 25, s0, h);      // big terrace door: four panels (not used now: the terrace door beside the ladder has two wide leaves, photos 338, 360, 366)
       if (k === 'w' && f && head - sill > 1500 && a !== 6010) bar(a, c, s0 + 550, s0 + 610);                           // bedroom and office windows: fixed glass below, opening part above
       box(f, k === 'm' ? 'milky' : 'glass', at(k === 's' ? mid : a, c, .48, .52), s0, h);
     }
@@ -151,7 +151,7 @@ const HOUSE = (() => {
   box(2, 'white', [4700, 14150, 4900, 16150], ROOF, 11600);                        // the roof is one open floor; only this short piece at the front (photos 381, 391, 415)
   const W4 = [6010, 9010, 1000, 2750], SD = [[5950, 9550, 0, 2750], [10520, 13520, 0, 2750]], LD = [1300, 2150, 0, 2750];
   wall(2, 'white', [4900, 14150, 10300, 14350], 7100, 11300, [[...W4, 'w']]);
-  wall(2, 'white', [10100, 4400, 10300, 14150], 7500, 11300, [[...SD[0], 's4'], [...SD[1], 's']]);
+  wall(2, 'white', [10100, 4400, 10300, 14150], 7500, 11300, [[...SD[0], 's'], [...SD[1], 's']]);
   wall(2, 'white', [10100, 100, 10300, 2250], 7500, 11300, [[...LD, 'd']]);
   box(2, 'white', [10100, 2250, 10300, 4400], 10250, 11300);
   W(2, [100, 5750, 2900, 5950]); W(2, [3900, 5750, 4700, 5950]);
