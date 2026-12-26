@@ -257,7 +257,7 @@ function load(zone) {
 }
 // Laminates: a rendered picture cannot hold lines a millimetre or two wide, so the pattern lies over the light as its own repeating picture (tools/laminate.py). Smaller copies for far away keep their contrast, so it still reads from across the room
 // Per area: pattern, strength, how much contrast the smaller copies keep, and a new colour (new laminate divided by the rendered one; the kitchen became dark brown after it was rendered)
-const BOLD = [1, 1, .9, .7, .45, .25, .1], CALM = [1, .8, .55, .4, .3, .2, .1], LAMINATE = { service: ['lamkit', 1.6, BOLD], master: ['lammaster', .5, CALM], child: ['lamchild', .6, CALM], guest: ['lamchild', .6, CALM] }, WEAVE = {};
+const BOLD = [1, 1, .9, .7, .45, .25, .1], CALM = [1, .8, .55, .4, .3, .2, .1], LAMINATE = { service: ['lamkit', 1.6, BOLD], master: ['lammaster', 1, BOLD], child: ['lamchild', 1, BOLD], guest: ['lamchild', 1, BOLD] }, WEAVE = {};
 // Colours of the kitchen's lower units: new laminate divided by the one it was rendered with, so they need no new pictures. The first one opens first
 const TONES = [['Dark brown', .234, .179, .145], ['Grey brown', .326, .308, .295], ['Taupe', .579, .596, .608]], TONE = { value: new THREE.Vector3() }, PLAIN = { value: new THREE.Vector3(1, 1, 1) }; let toneN = (() => { try { return +localStorage.getItem('kitchen') || 0; } catch { return 0; } })(); if (!TONES[toneN]) toneN = 0;
 function tone(n) { toneN = n; TONE.value.set(...TONES[n].slice(1)); try { localStorage.setItem('kitchen', n); } catch {} } tone(toneN);
