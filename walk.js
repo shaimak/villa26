@@ -58,14 +58,16 @@ const PANE = new THREE.MeshStandardMaterial({ color: '#5d6870', metalness: 1, ro
 const indoors = p => HOUSE.rooms.some(r => { const [x, z, y] = [p.x * 1000, p.y * 1000, p.z * 1000]; return !/Balcony|Terrace|Front door/.test(r.name) && x > r.r[0] - 60 && x < r.r[2] + 60 && y > r.r[1] - 60 && y < r.r[3] + 60 && z > LEVEL[r.f] - 100 && z < (r.name === 'Living' ? 7500 : LEVEL[r.f] + 3800); }) || p.x > 4.8 && p.x < 7.45 && p.z > 0 && p.z < 5.8;      // the last one is the stairwell
 // the edge fades when the visitor stands right beside the glass, or it reads as a bright bar
 function edge() { const m = RIM.clone(); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.a *= smoothstep(.5, 2., 1. / gl_FragCoord.w);'); }; return m; }
+// what a pane mirrors depends on where it is: photographed once from the terrace, the balcony, the front, the lane and the back, and from the side garden for the rest
+const SPOTS = { terrace: [13.2, 9, 9.3], balcony: [8.4, 12.9, 5.7], front: [13.5, 18, 3.2], lane: [-1.4, 8, 4.2], back: [7, -1.6, 4.5] }, spotAt = (p, n) => n.z > .5 ? p.z > 11.3 && p.z < 11.7 ? 'balcony' : 'front' : n.z < -.5 ? 'back' : n.x < -.5 ? 'lane' : p.x < 10.6 && p.y > 7.4 ? 'terrace' : '';
 function glassy(o, z) {
-  const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = g.attributes.position, a = new THREE.Vector3(), b = a.clone(), c = a.clone(), m = a.clone(), n = a.clone(), far = [], rail = [], v = o.matrixWorld;
+  const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = g.attributes.position, a = new THREE.Vector3(), b = a.clone(), c = a.clone(), m = a.clone(), n = a.clone(), far = {}, rail = [], v = o.matrixWorld;
   for (let i = 0; i < P.count; i += 3) {
     [a, b, c].forEach((q, k) => q.fromBufferAttribute(P, i + k).applyMatrix4(v)); m.copy(a).add(b).add(c).divideScalar(3); n.copy(b).sub(a).cross(c.sub(a)).normalize(); c.fromBufferAttribute(P, i + 2);
-    const front = indoors(m.clone().addScaledVector(n, .35)), back = indoors(m.clone().addScaledVector(n, -.35)); if (!front && back && Math.abs(n.y) < .3) far.push(i); else if (front === back && c.sub(a).cross(b.sub(a)).length() > .12) rail.push(i);      // the pane itself, not its thin edges
+    const front = indoors(m.clone().addScaledVector(n, .35)), back = indoors(m.clone().addScaledVector(n, -.35)); if (!front && back && Math.abs(n.y) < .3) (far[spotAt(m, n)] ||= []).push(i); else if (front === back && c.sub(a).cross(b.sub(a)).length() > .12) rail.push(i);      // the pane itself, not its thin edges
   }
   const part = list => { const q = new Float32Array(list.length * 9); list.forEach((i, k) => q.set(P.array.subarray(i * 3, i * 3 + 9), k * 9)); const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.BufferAttribute(q, 3)); f.computeVertexNormals(); return f; };
-  if (far.length) { const w = new THREE.Mesh(part(far), PANE.clone()); w.name = 'glasswindow'; w.scale.setScalar(1); o.add(w); panes.push(w.material); }
+  for (const k in far) { const w = new THREE.Mesh(part(far[k]), PANE.clone()); w.material.userData.spot = k; w.name = 'glasswindow'; w.scale.setScalar(1); o.add(w); panes.push(w.material); }
   if (rail.length) {      // tinted pane, and an 11 mm solid edge along every long side
     const f = part(rail), w = new THREE.Mesh(f, TINT.clone()); w.name = 'glassrail'; o.add(w); z.env.push(w);
     const e = new THREE.EdgesGeometry(f, 20).attributes.position, seg = []; for (let i = 0; i < e.count; i += 2) { a.fromBufferAttribute(e, i); b.fromBufferAttribute(e, i + 1); if (a.distanceTo(b) > .25) seg.push([a.clone(), b.clone()]); }
@@ -88,7 +90,7 @@ function sliding(to) {
   for (const g of GATES) { const out = g.swing || !indoors(new THREE.Vector3(g.X ? (g.a + g.b) / 2 : g.at + .5, g.z0 + 1, g.X ? g.at + .5 : (g.a + g.b) / 2)) ? 1 : -1, w = (g.b - g.a) / g.n, h = g.z1 - g.z0; g.out = out; g.leaves = [];
     for (let i = 0; i < g.n; i++) {      // a leaf is drawn along x from 0 to w, its outer face towards +z
       const l = new THREE.Group(), t = g.swing ? .07 : .055, lead = !i || g.swing; l.add(bars([[0, .006, -.015, t, h - .004, .015], [w - t, .006, -.015, w, h - .004, .015], [t, h - .06, -.014, w - t, h - .004, .014], [t, .006, -.014, w - t, .07, .014]], BLACK));
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, h - .13), PANE.clone()); p.position.set(w / 2, h / 2 + .005, 0); p.name = 'glasswindow'; if (out * (g.X ? 1 : -1) < 0) p.rotation.y = Math.PI; l.add(p); panes.push(p.material); const q = new THREE.Mesh(p.geometry, SHEEN); q.position.copy(p.position); q.rotation.y = p.rotation.y + Math.PI; q.name = 'glassleaf'; l.add(q);
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, h - .13), PANE.clone()); p.position.set(w / 2, h / 2 + .005, 0); p.name = 'glasswindow'; p.material.userData.spot = spotAt(new THREE.Vector3(g.X ? g.a : g.at, g.z0 + 1, g.X ? g.at : g.a), new THREE.Vector3(g.X ? 0 : out, 0, g.X ? out : 0)); if (out * (g.X ? 1 : -1) < 0) p.rotation.y = Math.PI; l.add(p); panes.push(p.material); const q = new THREE.Mesh(p.geometry, SHEEN); q.position.copy(p.position); q.rotation.y = p.rotation.y + Math.PI; q.name = 'glassleaf'; l.add(q);
       if (lead) { const x = g.swing ? w - t / 2 : t / 2; l.add(bars([1, -1].flatMap(s => [[x - .008, .9, s > 0 ? .045 : -.061, x + .008, 1.3, s > 0 ? .061 : -.045], [x - .006, .94, s > 0 ? .015 : -.045, x + .006, .955, s > 0 ? .045 : -.015], [x - .006, 1.245, s > 0 ? .015 : -.045, x + .006, 1.26, s > 0 ? .045 : -.015]]), STEEL)); }
       const from = g.a + w * i, side = g.swing ? 0 : -.057 * out; l.rotation.y = g.X ? 0 : -Math.PI / 2; l.position.set(g.X ? from : g.at + side, g.z0, g.X ? g.at + side : from); l.userData.from = from; to.add(l); g.leaves.push(l);
     } }
@@ -205,7 +207,10 @@ async function vehicles(on) {
   PARK.group.visible = PARK.on; const q = PARK.on && !pic && me.z < 1500 && spots.find(q => me.x > q.x0 - 1200 && me.x < q.x1 + 1200 && me.y > q.y0 - 1200 && me.y < q.y1 + 1200); if (q) { goal = null; trip = []; Object.assign(me, { x: 5600, y: 22600, z: -285 }); yaw = .35; pitch = -.12; }      // too close, or standing where the car comes: a few steps back, so the whole car is in view
   apply();
 }
-const panes = [], mirror = () => { const e = Z.outside?.rt?.texture; if (e) for (const m of panes) if (m.envMap !== e) { m.envMap = e; m.needsUpdate = true; } };
+const panes = [], seenFrom = {}, mirror = () => {
+  const z = Z.outside, base = z?.rt; if (!base) return; if (seenFrom.base !== base) { for (const k in seenFrom) if (k !== 'base') { seenFrom[k].dispose(); delete seenFrom[k]; } seenFrom.base = base; }
+  for (const m of panes) { const k = m.userData.spot, e = (k ? seenFrom[k] ||= around(z, SPOTS[k]) : base).texture; if (m.envMap !== e) { m.envMap = e; m.needsUpdate = true; } }
+};
 // ---------- rooms load when you are near them: sharp pictures where you are, half-size ones next door
 const gltf = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), Z = {}, doors = [];
 const SHINE = { hard: .3, strip: .3, river: .25, stair: .2 }, TWO = /^(plant|thin|curtain|closed|glow|trees)/, BRIGHT = { led: 10, glow: 3, curtain: 2.2 };
@@ -230,7 +235,7 @@ function load(zone) {
       z.pics.push({ o, file }); tick(1); z.n++; z.glb = 1; jobs.push((texOf[file] ||= tex(zone, file, false, z.time)).then(map => {
         if (base === 'hall' || base === 'floor') { o.geometry.computeBoundingBox(); o.material = floorMat(map, base === 'floor', o.geometry.boundingBox.max.y + (o.parent?.position.y || 0) < 2.3 && zone === 'service' ? 0 : ZH(zone)); }
         else if (base === 'trees') o.material = new THREE.MeshBasicMaterial({ map, side: 2, alphaTest: .35, alphaToCoverage: true });
-        else if (/^(panel|hard)7$/.test(name)) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: .16 }); (z.wet ||= []).push(o); }      // polished bathroom marble
+        else if (/^(panel|hard)7$/.test(name)) { if (!o.geometry.attributes.normal) { if (o.geometry.index) o.geometry = o.geometry.toNonIndexed(); o.geometry.computeVertexNormals(); } o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: .16 }); (z.wet ||= []).push(o); }      // polished bathroom marble
         else if (SHINE[base]) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }); z.env.push(o); }
         else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0, transparent: base === 'slide' || name === 'closed', opacity: base === 'slide' ? .92 : name === 'closed' ? .86 : 1 });
         z.d++; tick(-1);
@@ -274,17 +279,18 @@ async function setTime(t) {
 function light() { const T = TIMES[time]; SKY = scene.background = sky(time); HAZE.set(T.haze); for (const m of [PANE, ...panes]) { m.color.set(T.pane[0]); m.opacity = T.pane[1]; } dim.children.forEach(m => m.material.color.set(T.room)); dusk(); was = ''; }
 const dusk = () => Z.outside?.root?.traverse(o => { const m = o.isMesh && o.material; if (m && m.isMeshBasicMaterial && m.map) m.color.setScalar(TIMES[time].out || 1); });      // eyes open up outside after sunset
 function drop(zone) { const z = Z[zone]; if (!z?.root) return; root.remove(z.root); z.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; (m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map)?.dispose(); m.dispose(); const i = panes.indexOf(m); if (i >= 0) panes.splice(i, 1); } }); z.rt?.dispose(); z.rt2?.dispose(); for (let i = doors.length; i--;) if (doors[i].zone === zone) doors.splice(i, 1); if (RIDE) { const f = ['main', 'lounge', 'fun'].indexOf(zone); if (f >= 0) RIDE.floors[f] = null; } delete Z[zone]; }
-const pm = new THREE.PMREMGenerator(gl);
+const pm = new THREE.PMREMGenerator(gl), WOOD = new THREE.Color('#3a271a');
 function shoot(zone) {                                                              // photograph the room once from its middle; metal and polished things reflect that. Bathrooms get their own, from inside the bathroom
-  const z = Z[zone], b = Object.values(VIEWS).find(v => v.zone === zone && /bath|powder/i.test(v.name)); z.rt = around(z, ZONES[zone].eye); z.rt2 = z.wet && b && around(z, [b.at[0], b.at[1], ZH(zone) + 1.7]);
+  const z = Z[zone], b = Object.values(VIEWS).find(v => v.zone === zone && /bath|powder/i.test(v.name)); z.rt = around(z, ZONES[zone].eye); z.rt2 = z.wet && b && around(z, [b.at[0], b.at[1], ZH(zone) + 1.7], /powder/i.test(b.name));
   z.env.forEach(o => { o.material.envMap = z.rt.texture; o.material.envMapIntensity = o.material.metalness > .5 ? 1.25 : /^metal/.test(o.name) ? .2 : .5; o.material.needsUpdate = true; });
   for (const o of z.rt2 ? z.wet : []) { o.material.envMap = z.rt2.texture; o.material.envMapIntensity = 1.6; o.material.needsUpdate = true; }
 }
-function around(z, e) {
+function around(z, e, closed) {      // closed: a room without a window, whose door belongs to the part next to it. Dark wood stands where the door is
+  const out0 = closed && Z.outside?.root, back = scene.background; if (closed) { scene.background = WOOD; if (out0) out0.visible = false; }
   const live = z.env.filter(o => o.material.metalness > .5 || /^glass/.test(o.name)); live.forEach(o => o.visible = false); const others = root.children.filter(c => c !== z.root && c !== Z.outside?.root && c.visible); others.forEach(c => c.visible = false);
   const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.05, 60, rt); cc.position.set(e[0], e[2], e[1]); scene.add(cc);
   dim.visible = false; const lamps = []; z.root.traverse(o => { const k = o.isMesh && BRIGHT[o.name.replace(/\d+$/, '')]; if (k && o.material.color) lamps.push([o.material.color, o.material.color.clone(), k]); }); lamps.forEach(([c, , k]) => c.multiplyScalar(k)); cc.update(gl, scene); lamps.forEach(([c, old]) => c.copy(old));   // real lamps are far brighter than a picture can hold, which is what makes metal sparkle
-  const out = pm.fromCubemap(rt.texture); rt.dispose(); scene.remove(cc); others.forEach(c => c.visible = true); live.forEach(o => o.visible = true);
+  const out = pm.fromCubemap(rt.texture); rt.dispose(); scene.remove(cc); others.forEach(c => c.visible = true); live.forEach(o => o.visible = true); if (closed) { scene.background = back; if (out0) out0.visible = true; }
   return out;
 }
 let here = null;
