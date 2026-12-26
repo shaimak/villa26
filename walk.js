@@ -11,8 +11,8 @@ const get = u => again(() => fetch(u + V).then(r => { if (!r.ok) throw Error(u);
 const [ZONES, VIEWS] = await Promise.all([get('zones.json'), get('views.json')]).catch(e => { fail(e); throw e; });
 const TIMES = {      // steps: how high in the sky (sine of the angle), colour. pane: window glass seen from outside, a mirror by day and clear when the lamps are on
   day: { label: 'Day', sky: [[0, '#dfe7ee'], [.19, '#bfd2e6'], [.59, '#86a9d3'], [1, '#5f88bf']], haze: '#c9dae9', pane: ['#5d6870', .9], room: '#6d655b' },
-  evening: { label: 'Evening', sky: [[0, '#b18d7d'], [.10, '#7e7f97'], [.35, '#405884'], [.8, '#213761']], glow: '#e39a5e', haze: '#7e7f97', pane: ['#56647c', .3], room: '#9a7448' },
-  night: { label: 'Night', sky: [[0, '#2c282c'], [.10, '#181c25'], [.35, '#0d131f'], [.8, '#080c16']], haze: '#181c25', pane: ['#3a4250', .22], room: '#7d5c37' } };
+  evening: { label: 'Evening', sky: [[0, '#b18d7d'], [.10, '#7e7f97'], [.35, '#405884'], [.8, '#213761']], glow: '#e39a5e', haze: '#7e7f97', pane: ['#56647c', .3], room: '#9a7448', out: 1.8 },
+  night: { label: 'Night', sky: [[0, '#2c282c'], [.10, '#181c25'], [.35, '#0d131f'], [.8, '#080c16']], haze: '#181c25', pane: ['#3a4250', .22], room: '#7d5c37', out: 1.8 } };
 const have = await fetch('times.json' + V).then(r => r.ok ? r.json() : ['day']).catch(() => ['day']); let time = 'day';      // which times are finished
 const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
 const skies = {}, sky = t => skies[t] ||= (() => {              // the same above and below the horizon, so the polished floor reflects it too; in the evening a glow where the sun went down
@@ -109,7 +109,7 @@ function load(zone) {
     }
     await Promise.all(jobs); if (Z[zone] !== z) { (await Promise.all(Object.values(texOf))).forEach(m => m.dispose()); return tick(-1); }      // left the room before it had arrived
     if (zone === 'lounge') for (const o of meshes) if (o.name === 'shell') lidOff(o);
-    root.add(g.scene); if (zone === 'outside') sliding(g.scene); shoot(zone); mirror(); apply(); tick(-1); if (z.time !== time) recolour(zone);
+    root.add(g.scene); if (zone === 'outside') { sliding(g.scene); dusk(); } shoot(zone); mirror(); apply(); tick(-1); if (z.time !== time) recolour(zone);
   }).catch(e => { if (Z[zone] !== z) return tick(-1); if (z.root) drop(zone); else delete Z[zone]; busy = done = 0; fail(e); setTimeout(() => { if (here === zone) { here = ''; enter(zone); } }, 3000); }); return z.ready;      // room failed: start it over
 }
 const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
@@ -130,7 +130,8 @@ async function setTime(t) {
     for (const k of Object.keys(Z)) if (time === t && await recolour(k) && Z[k]?.root) shoot(k);
   } catch (e) { console.error(e); bar(1); if (time === t) { $('msg').textContent = 'This time of the day did not load. Try again.'; } }
 }
-function light() { const T = TIMES[time]; SKY = scene.background = sky(time); HAZE.set(T.haze); for (const m of [PANE, ...panes]) { m.color.set(T.pane[0]); m.opacity = T.pane[1]; } dim.children.forEach(m => m.material.color.set(T.room)); was = ''; }
+function light() { const T = TIMES[time]; SKY = scene.background = sky(time); HAZE.set(T.haze); for (const m of [PANE, ...panes]) { m.color.set(T.pane[0]); m.opacity = T.pane[1]; } dim.children.forEach(m => m.material.color.set(T.room)); dusk(); was = ''; }
+const dusk = () => Z.outside?.root?.traverse(o => { const m = o.isMesh && o.material; if (m && m.isMeshBasicMaterial && m.map) m.color.setScalar(TIMES[time].out || 1); });      // eyes open up outside after sunset
 function drop(zone) { const z = Z[zone]; if (!z?.root) return; root.remove(z.root); z.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; (m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map)?.dispose(); m.dispose(); const i = panes.indexOf(m); if (i >= 0) panes.splice(i, 1); } }); z.rt?.dispose(); z.rt2?.dispose(); for (let i = doors.length; i--;) if (doors[i].zone === zone) doors.splice(i, 1); delete Z[zone]; }
 const pm = new THREE.PMREMGenerator(gl);
 function shoot(zone) {                                                              // photograph the room once from its middle; metal and polished things reflect that. Bathrooms get their own, from inside the bathroom
