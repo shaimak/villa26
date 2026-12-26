@@ -1,6 +1,6 @@
 // The living and drawing room of the villa as they were rendered, with the doors built into them. Uses the villa's own files, one folder up
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { partitions } from '../partitions.js?s=85ad1c30';
+import { partitions } from '../partitions.js?s=f62d0201';
 const TWO = /^(plant|thin|curtain|glow|trees)/, SHINE = { hard: .3, strip: .3, river: .25, stair: .2 }, BRIGHT = { led: 10, glow: 3, curtain: 2.2 }, SKIP = /^(closed|slide)/;
 export async function real({ THREE, gl, phone, aniso, tell, redraw }) {
   const scene = new THREE.Scene(), root = new THREE.Group(), env = [], live = [], pics = []; scene.add(root); scene.background = new THREE.Color('#c7d8e8'); const glb = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -43,6 +43,6 @@ export async function real({ THREE, gl, phone, aniso, tell, redraw }) {
     const hid = [...floors, ...rugs()]; hid.forEach(o => o.visible = false); root.scale.y = -1; root.updateMatrixWorld(true); gl.clippingPlanes = [cut]; gl.setRenderTarget(mir); gl.render(scene, cam); gl.setRenderTarget(null); gl.clippingPlanes = []; root.scale.y = 1; root.updateMatrixWorld(true); hid.forEach(o => o.visible = true); gl.render(scene, cam);
   }
   let R0 = null; const rugs = () => R0 ||= pics.filter(p => /^rug/.test(p.file)).map(p => p.o);
-  return { P, scene, draw, build(s) { P.choose(s.I + 1, s.fin); P.set(1 - s.k); redraw(); }, move(k) { P.set(1 - k); redraw(); },
-    views: { front: [[12.15, 1.5, 11.0], [12.42, 1.42, 6]], entry: [[9.25, 1.55, 13.2], [11.6, 1.4, 6]], back: [[13.5, 1.55, .75], [12.65, 1.45, 6]], near: [[12.25, 1.5, 7.75], [12.95, 1.42, 6]] } };
+  return { P, scene, draw, build(s) { P.choose(s.I + 1, s.fin, s.gate); P.set(1 - s.k); P.gate(1 - s.k); redraw(); }, move(k) { P.set(1 - k); P.gate(1 - k); redraw(); },
+    views: { front: [[12.15, 1.5, 11.0], [12.42, 1.42, 6]], entry: [[9.25, 1.55, 13.2], [11.6, 1.4, 6]], back: [[13.5, 1.55, .75], [12.65, 1.45, 6]], lift: [[12.75, 1.5, 3.55], [9.75, 1.45, 5.0]], near: [[12.25, 1.5, 7.75], [12.95, 1.42, 6]] } };
 }
