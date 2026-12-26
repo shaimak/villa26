@@ -30,6 +30,8 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.3;stroke
 #pins{position:absolute;inset:0;pointer-events:none!important;transition:opacity .25s}#pins.off{opacity:0;visibility:hidden}#pins button{position:absolute;left:0;top:0;min-height:0;pointer-events:auto;background:var(--paper);padding:6px 11px;font-weight:500;font-size:15px;line-height:1.2;will-change:transform}#pins button::after{content:'';position:absolute;inset:-8px -2px}#pins button.bare{background:none;font-weight:400;font-size:13px;padding:3px 6px;background:rgb(243 244 243/.72)}#pins button:hover,#pins button:focus-visible,#pins [aria-current=true]{background:var(--door);color:#fff}
 #tabs{background:rgb(243 244 243/.88);padding:8px 16px;margin-left:-16px}#tip,#shut{background:rgb(243 244 243/.88)}#tip{padding:4px 8px;margin:-4px -8px}#head{flex:none}#floor{white-space:nowrap}
 @media(max-width:1400px){#msg{display:none}}
+@media(min-width:861px) and (max-width:1260px) and (min-height:561px){#bar{gap:16px}#sw{gap:0}#sw button{padding:0 8px;white-space:nowrap}#sw button svg{display:none}#ang button{width:32px}}
+@media(min-width:861px) and (max-width:1010px) and (min-height:561px){#ang{display:none}#place{font-size:26px}}      /* a small laptop window: words only, so they do not touch */
 #dock,#sw #full{display:none}
 /* phones: the 3D fills the screen. Only the room name and four small round buttons stay; the map, the time of day and the controls open from them */
 @media(max-width:860px),(max-height:560px){#bar{inset:auto;height:auto;padding:0;display:block;background:none}

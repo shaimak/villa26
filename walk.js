@@ -193,7 +193,7 @@ async function fleet() {
     for (let i = 0, s = 0, o = 13 * P, C = q.corners; i < C; i++) I[i] = s = s + (b[o + i] | b[o + C + i] << 8 | b[o + 2 * C + i] << 16 | b[o + 3 * C + i] << 24) | 0;
     g.setAttribute('position', new THREE.BufferAttribute(v, 4)); g.setAttribute('normal', new THREE.BufferAttribute(n, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(c, 3, true)); g.setAttribute('open', new THREE.BufferAttribute(new Uint8Array(at(12 * P)), 1, true)); g.setIndex(new THREE.BufferAttribute(I, 1)); let a = 0; const M = q.parts.map((p, i) => { g.addGroup(a, p.n, i); a += p.n; return lit(p); });
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 30000); const o = new THREE.Mesh(g, M); o.name = name; o.scale.setScalar(1e-4); o.position.set(...q.mid);
-    const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(q.card.flat(), 3)); f.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); f.setIndex([0, 1, 2, 0, 2, 3]); const s = new THREE.Mesh(f, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: 2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); s.renderOrder = -1; s.name = 'shadow' + name; PARK.group.add(o, s); PARK.cars.push({ name, q, o, s, c, M });
+    const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(q.card.flat(), 3)); f.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2)); f.setIndex([0, 1, 2, 0, 2, 3]); const s = new THREE.Mesh(f, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: 2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); s.renderOrder = -1; s.name = 'shadow' + name; PARK.group.add(o, s); PARK.cars.push({ name, q, o, s, c, M });
   }
   await tint(); PARK.group.name = 'vehicles'; root.add(PARK.group); PARK.ready = true;
 }
@@ -204,7 +204,7 @@ async function tint() {      // the light of this time of the day
 }
 async function vehicles(on) {
   PARK.on = on; apply(); try { if (on && !PARK.ready) { tick(1); await (PARK.wait ||= fleet()); tick(-1); } else if (on && PARK.time !== time) await tint(); } catch (e) { console.error(e); PARK.wait = null; PARK.on = false; tick(-1); }
-  PARK.group.visible = PARK.on; const q = PARK.on && !pic && me.z < 1500 && spots.find(q => me.x > q.x0 - 1200 && me.x < q.x1 + 1200 && me.y > q.y0 - 1200 && me.y < q.y1 + 1200); if (q) { goal = null; trip = []; Object.assign(me, { x: 5600, y: 22600, z: -285 }); yaw = .35; pitch = -.12; }      // too close, or standing where the car comes: a few steps back, so the whole car is in view
+  PARK.group.visible = PARK.on; const q = PARK.on && !pic && me.z < 1500 && spots.find(q => me.x > q.x0 - 1200 && me.x < q.x1 + 1200 && me.y > q.y0 - 1200 && me.y < q.y1 + 1200); if (q) { goal = null; trip = []; const [x, y, z, a, b] = q.step || [5600, 22600, -285, .35, -.12]; Object.assign(me, { x, y, z }); yaw = a; pitch = b; }      // too close, or standing where the car comes: a few steps back, so the whole car is in view
   apply();
 }
 const panes = [], seenFrom = {}, mirror = () => {
