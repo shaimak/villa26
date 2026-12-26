@@ -199,6 +199,10 @@ const HOUSE = (() => {
   box(0, 'road', [-40000, 20600, 60000, 29600], ROAD, ROAD + 10, { walk: 1 });
   for (const r of [[-2200, -3100, -2000, 20300], [20800, -3100, 21000, 20300], [-2000, -3100, 20800, -2950]]) box(0, 'boundary', r, ROAD, 1300);
   box(0, 'paving', [-2000, 9870, -100, 14330], ROAD, -170, { walk: 1 }); box(0, 'paving', [-2000, 14180, -890, 14420], ROAD, -120, { walk: 1 });      // tiled yard outside the utility door, and the gate step
+  // new paving (26 Dec, same heights for all three options): the alley falls evenly from -170 at the front tiles to -240, the back yard lies at -240. Ten strips, so the feet are never more than 4 mm off
+  for (let i = 0; i < 10; i++) box(0, 'paving', [-2000, -100 + i * 997, -100, 897 + i * 997], ROAD, -236.5 + 7 * i, { walk: 1 });
+  for (const r of [[-2000, -2950, 4800, -100], [4800, -750, 5000, -100], [5000, -1950, 9410, -100], [9410, -790, 15480, -100], [15480, -800, 15900, -100]]) box(0, 'paving', r, ROAD, -240, { walk: 1 });
+  box(0, 'paving', [4800, -2940, 5860, -1950], ROAD, -100, { walk: 1 }); box(0, 'paving', [4800, -1950, 5000, -750], ROAD, -120, { walk: 1 });      // cement round the electricity cabinet, as in the model
   box(0, 'boundary', [-890, 14130, -100, 14330], ROAD, 1450);                        // grey wall beside the gate
   box(0, 'boundary', [5860, -2945, 9410, -1995], ROAD, 2450); // servant quarters (plan of 25 Dec; height assumed): the electrical room is closed, the servant's room and its toilet can be walked into
   box(0, 'paving', [8950, -1975, 9410, -790], ROAD, -200, { walk: 1 }); box(0, 'paving', [9410, -2945, 15480, -790], ROAD, -100, { walk: 1 });      // step and floor
