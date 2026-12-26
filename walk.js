@@ -15,7 +15,7 @@ const TIMES = {      // steps: how high in the sky (sine of the angle), colour. 
   day: { label: 'Day', sky: [[0, '#dfe7ee'], [.19, '#bfd2e6'], [.59, '#86a9d3'], [1, '#5f88bf']], haze: '#c9dae9', pane: ['#5d6870', .9], room: '#6d655b' },
   evening: { label: 'Evening', sky: [[0, '#b18d7d'], [.10, '#7e7f97'], [.35, '#405884'], [.8, '#213761']], glow: '#e39a5e', haze: '#7e7f97', pane: ['#56647c', .3], room: '#9a7448', out: 1.8 },
   night: { label: 'Night', sky: [[0, '#2c282c'], [.10, '#181c25'], [.35, '#0d131f'], [.8, '#080c16']], haze: '#181c25', pane: ['#3a4250', .22], room: '#7d5c37', out: 1.8 } };
-const VEHICLES = false;      // the car and the bikes stay out until the owner likes the models (26 Dec 2026)
+const VEHICLES = true;      // the Thar Roxx is in (owner, 26 Dec 2026); the bikes join vehicles.json when the owner likes them
 const more = Object.fromEntries(['times', 'lift/lift', ...VEHICLES ? ['vehicles/vehicles'] : []].map(k => [k, fetch(k + '.json' + V).then(r => r.ok ? r.json() : null).catch(() => null)])), have = await more.times || ['day']; let time = 'day';      // which times are finished
 const CAB = await more['lift/lift'];      // the lift; without its files the page works as before, with its doors shut
 const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
@@ -170,24 +170,40 @@ function glassWall() {      // the mirror at the back of the cabin: the view onc
 function alone(f) { const o = root.children.filter(c => c !== RIDE.group && c.visible); o.forEach(c => c.visible = false); dim.visible = false; const s = scene.background; scene.background = riding() ? SHAFT : s; f(); scene.background = s; o.forEach(c => c.visible = true); }
 function picker() { if (!RIDE) return; const on = RIDE.ready && inCab(me.x, me.y) && !H.on; $('lift').hidden = !on; document.querySelectorAll('#lift button').forEach(b => { b.setAttribute('aria-pressed', +b.dataset.f === (RIDE.go ? RIDE.go.to : RIDE.f)); b.disabled = riding(); }); }
 if (CAB) { $('lift').innerHTML = [2, 1, 0].map(f => `<button type="button" data-f="${f}">${['Ground', 'First', 'Second'][f]}<s> floor</s></button>`).join(''); $('lift').onclick = e => { const b = e.target.closest('button'); if (b) call(+b.dataset.f); }; }
-// ---------- the car and the bikes: not there until somebody asks for them. Loaded once, with their pictures for the time of the day and their shadows on the ground
-const FLEET = await more['vehicles/vehicles'] || null, PARK = FLEET && { on: false, pics: [], env: [], time: '', group: new THREE.Group() }, spots = FLEET ? ['thar', 'ninja', 'yamaha'].map(k => FLEET[k]) : [];
+// ---------- the vehicles: not there until somebody asks for them. Every material keeps its own sharp colour; the light on it was rendered in Blender for each time of the day (tools/car-light.py), and the paint reflects the car park around it
+const FLEET = window.DecompressionStream && await more['vehicles/vehicles'] || null, PARK = FLEET && { on: false, cars: [], glow: { value: 1 }, time: '', group: new THREE.Group() }, spots = FLEET ? Object.values(FLEET) : [], RENDERS = spots.flatMap(q => q.stills || []);
 const parked = (x, y, z) => PARK?.on && PARK.ready && z < 1500 && spots.some(q => x > q.x0 - 180 && x < q.x1 + 180 && y > q.y0 - 180 && y < q.y1 + 180);
-async function fleet() {
-  const g = await again(() => gltf.loadAsync('vehicles/room.glb' + V)), all = []; g.scene.traverse(o => o.isMesh && all.push(o));
-  for (const o of all) { let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = o.name = p.name, base = name.replace(/\d+$/, '');
-    if (base === 'glass') { o.material = PANE.clone(); o.material.opacity = .82; panes.push(o.material); continue; }
-    o.material = /^shadow/.test(name) ? new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) : /paint$|^metal/.test(name) ? new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', roughness: .12 }) : new THREE.MeshBasicMaterial(); if (/^shadow/.test(name)) o.renderOrder = -1; PARK.pics.push({ o, file: name }); if (o.material.emissive) PARK.env.push(o.material); }
-  await tint(); PARK.group.name = 'vehicles'; PARK.group.add(g.scene); root.add(PARK.group); PARK.ready = true;
+const unzip = f => again(() => fetch(`vehicles/${f}.bin.gz${V}`).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })).then(b => new Uint8Array(b));
+const sums = a => { for (let i = 1; i < a.length; i++) a[i] += a[i - 1]; return a; };
+function lit(q) {      // colour and shade come from the rendered light, reflections from the surroundings; closed-in corners reflect less
+  const { opacity, n, ...o } = q; if (opacity) return new THREE.MeshStandardMaterial({ color: 0, emissive: q.color, emissiveIntensity: .25, roughness: .04, transparent: true, opacity, depthWrite: false, side: 2 });
+  const m = new (o.clearcoat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ ...o, clearcoatRoughness: .03, vertexColors: true }); if (!o.clearcoat) delete m.clearcoatRoughness;
+  m.onBeforeCompile = s => { s.uniforms.glow = PARK.glow; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float open;varying float vOpen;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen=open;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOpen;uniform float glow;').replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=mix(pow((vColor+.055)/1.055,vec3(2.4)),vColor/12.92,vec3(lessThan(vColor,vec3(.04045))))*glow;').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse=vec3(0.);float shut=smoothstep(.02,.75,vOpen);reflectedLight.indirectSpecular*=shut;
+#ifdef USE_CLEARCOAT
+clearcoatSpecularIndirect*=shut;
+#endif`); }; return m;
 }
-async function tint() {      // the pictures of this time of the day
-  const t = time, files = [...new Set(PARK.pics.map(p => p.file))], maps = Object.fromEntries(await Promise.all(files.map(async f => [f, await tex('vehicles', f, !phone, t)]))); if (t !== time) { Object.values(maps).forEach(m => m.dispose()); return tint(); }
-  for (const { o, file } of PARK.pics) { const m = o.material, k = m.emissive ? 'emissiveMap' : 'map', old = m[k]; m[k] = maps[file]; if (m.emissive) m.emissiveIntensity = TIMES[t].out || 1; else if (!/^shadow/.test(file)) m.color.setScalar(TIMES[t].out || 1); m.needsUpdate = true; if (old && !Object.values(maps).includes(old)) old.dispose(); }
-  const e = Z.outside?.rt?.texture; for (const m of PARK.env) { m.envMap = e || null; m.envMapIntensity = .4; m.needsUpdate = true; } mirror(); PARK.time = t;
+async function fleet() {
+  for (const [name, q] of Object.entries(FLEET)) {
+    const b = await unzip(name), P = q.points, g = new THREE.BufferGeometry(), at = i => b.subarray(i, i + P), v = new Int16Array(P * 4), n = new Int16Array(P * 4), c = new Uint8Array(P * 3), I = new Uint32Array(q.corners);
+    for (let k = 0; k < 3; k++) { for (const [to, f] of [[v, k * 2], [n, 6 + k * 2]]) { const lo = at(f * P), hi = at((f + 1) * P); for (let i = 0, s = 0; i < P; i++) to[i * 4 + k] = s = s + (lo[i] | hi[i] << 8) & 65535; } }
+    for (let i = 0, s = 0, o = 13 * P, C = q.corners; i < C; i++) I[i] = s = s + (b[o + i] | b[o + C + i] << 8 | b[o + 2 * C + i] << 16 | b[o + 3 * C + i] << 24) | 0;
+    g.setAttribute('position', new THREE.BufferAttribute(v, 4)); g.setAttribute('normal', new THREE.BufferAttribute(n, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(c, 3, true)); g.setAttribute('open', new THREE.BufferAttribute(new Uint8Array(at(12 * P)), 1, true)); g.setIndex(new THREE.BufferAttribute(I, 1)); let a = 0; const M = q.parts.map((p, i) => { g.addGroup(a, p.n, i); a += p.n; return lit(p); });
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 30000); const o = new THREE.Mesh(g, M); o.name = name; o.scale.setScalar(1e-4); o.position.set(...q.mid);
+    const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(q.card.flat(), 3)); f.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); f.setIndex([0, 1, 2, 0, 2, 3]); const s = new THREE.Mesh(f, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: 2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); s.renderOrder = -1; s.name = 'shadow' + name; PARK.group.add(o, s); PARK.cars.push({ name, q, o, s, c, M });
+  }
+  await tint(); PARK.group.name = 'vehicles'; root.add(PARK.group); PARK.ready = true;
+}
+async function tint() {      // the light of this time of the day
+  const t = time, got = await Promise.all(PARK.cars.map(k => Promise.all([unzip(`${k.name}-${t}`), again(() => img.loadAsync(`vehicles/${k.name}-shadow-${t}.webp${V}`))]))); if (t !== time) return tint();
+  PARK.glow.value = TIMES[t].out || 1; PARK.cars.forEach(({ q, o, s, c, M }, i) => { const [l, b] = got[i], P = q.points; for (let k = 0; k < 3; k++) { const d = sums(l.subarray(k * P, (k + 1) * P)); for (let j = 0; j < P; j++) c[j * 3 + k] = d[j]; } o.geometry.attributes.color.needsUpdate = true; const x = new THREE.Texture(b); x.flipY = false; x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = maxAn; x.needsUpdate = true; s.material.map?.dispose(); s.material.map = x; s.material.needsUpdate = true;
+    if (Z.outside?.root) { const e = around(Z.outside, [q.mid[0], q.mid[2], .95]); o.userData.rt?.dispose(); o.userData.rt = e; for (const m of M) { m.envMap = e.texture; m.envMapIntensity = 1; m.needsUpdate = true; } } }); PARK.time = t;
 }
 async function vehicles(on) {
   PARK.on = on; apply(); try { if (on && !PARK.ready) { tick(1); await (PARK.wait ||= fleet()); tick(-1); } else if (on && PARK.time !== time) await tint(); } catch (e) { console.error(e); PARK.wait = null; PARK.on = false; tick(-1); }
-  PARK.group.visible = PARK.on; if (PARK.on && parked(me.x, me.y, me.z)) view(me.y > 14400 ? 'cars' : 'alley'); apply();
+  PARK.group.visible = PARK.on; const q = PARK.on && !pic && me.z < 1500 && spots.find(q => me.x > q.x0 - 1200 && me.x < q.x1 + 1200 && me.y > q.y0 - 1200 && me.y < q.y1 + 1200); if (q) { goal = null; trip = []; Object.assign(me, { x: 5600, y: 22600, z: -285 }); yaw = .35; pitch = -.12; }      // too close, or standing where the car comes: a few steps back, so the whole car is in view
+  apply();
 }
 const panes = [], mirror = () => { const e = Z.outside?.rt?.texture; if (e) for (const m of panes) if (m.envMap !== e) { m.envMap = e; m.needsUpdate = true; } };
 // ---------- rooms load when you are near them: sharp pictures where you are, half-size ones next door
@@ -300,14 +316,15 @@ const storey = () => me.z > 9000 ? 3 : me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0;
 function show() {
   const name = pic || at ? group(cur) : nameHere(), like = Object.keys(VIEWS).filter(k => group(k) === name && (VIEWS[k].zone === here));
   $('place').textContent = name; $('rooms').setAttribute('aria-label', 'See all floors. You are here: ' + name); document.querySelectorAll('#ang button').forEach(b => { b.hidden = like.length < 2 || !like.includes(b.dataset.v); b.setAttribute('aria-current', at && b.dataset.v === cur); }); document.querySelectorAll('#pins button').forEach(b => b.setAttribute('aria-current', ROOMS[b.dataset.r].name === name && +b.dataset.f === storey()));
-  $('pic').setAttribute('aria-pressed', pic); $('pic').lastChild.textContent = pic ? 'Back to 3D' : 'Realistic render'; if (pic) { $('still').src = `${pics()}blender-${cur}.webp${V}`; $('still').alt = 'Realistic render: ' + VIEWS[cur].name; } $('still').hidden = !pic; picker(); $('climb').hidden = pic || !/^(Roof|Terrace)$/.test(name); $('climb').lastChild.textContent = small.matches ? name === 'Roof' ? 'To the terrace' : 'To the roof' : name === 'Roof' ? 'Down to the terrace' : 'Up to the roof'; apply(); say();
+  $('pic').setAttribute('aria-pressed', pic); $('pic').lastChild.textContent = pic ? 'Back to 3D' : 'Realistic render'; if (pic) { $('still').src = `${pics()}${PARK?.on && withCar() ? 'car/' : ''}blender-${cur}.webp${V}`; $('still').alt = 'Realistic render: ' + VIEWS[cur].name; } $('still').hidden = !pic; picker(); $('climb').hidden = pic || !/^(Roof|Terrace)$/.test(name); $('climb').lastChild.textContent = small.matches ? name === 'Roof' ? 'To the terrace' : 'To the roof' : name === 'Roof' ? 'Down to the terrace' : 'Up to the roof'; apply(); say();
 }
 function nameHere() { if (me.z > 9000) return 'Roof'; if (inCab(me.x, me.y) && me.y < 4200) return 'Lift'; const f = me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0, r = HOUSE.rooms.find(r => r.f === f && me.x >= r.r[0] && me.x <= r.r[2] && me.y >= r.r[1] && me.y <= r.r[3]); return r && r.name !== 'Front door' ? named(r.name) : here === 'outside' ? me.y > 20600 ? 'Lane' : me.x > 15900 && me.y < 16300 ? 'Side yard' : me.y < 0 ? 'Back yard' : me.x < 0 && me.y < 14400 ? 'Side alley' : me.x > 10300 && me.y > 16300 ? 'Garden' : me.x < 7000 ? 'Car park' : 'Front door' : me.x > 4900 && me.x < 7350 && me.y < 4650 ? 'Stairs' : ZONES[here]?.name || 'Villa 26'; }
 function apply() {      // a switch belongs to the house, so rooms that load later follow it too
   for (const k in Z) for (const c of Z[k].shut) c.visible = sw.closed; $('slides').lastChild.textContent = (sw.slides ? 'Open' : 'Close') + ' partition'; $('closed').lastChild.textContent = (sw.closed ? 'Open' : 'Close') + ' curtains';
-  const cab = !pic && inCab(me.x, me.y); $('cars').hidden = !PARK || pic || here !== 'outside' || storey() > 0; if (PARK) { $('cars').lastChild.textContent = PARK.on ? 'Hide vehicles' : 'Show vehicles'; $('cars').setAttribute('aria-pressed', PARK.on); } $('slides').hidden = pic || cab || here !== 'main'; $('closed').hidden = pic || cab || !Z[here]?.shut.length; $('pic').hidden = cab || !havePics; for (const k in sw) $(k).setAttribute('aria-pressed', sw[k]);
+  const cab = !pic && inCab(me.x, me.y); $('cars').hidden = !PARK || (pic ? !withCar() : here !== 'outside' || storey() > 0); if (PARK) { $('cars').lastChild.textContent = (PARK.on ? 'Hide ' : 'Show ') + (spots.length > 1 ? 'vehicles' : 'car'); $('cars').setAttribute('aria-pressed', PARK.on); } $('slides').hidden = pic || cab || here !== 'main'; $('closed').hidden = pic || cab || !Z[here]?.shut.length; $('pic').hidden = cab || !havePics; for (const k in sw) $(k).setAttribute('aria-pressed', sw[k]);
 }
-if (PARK) $('cars').onclick = () => { fold('ctl', false); vehicles(!PARK.on); };
+const withCar = () => RENDERS.includes(cur);      // these realistic renders exist with the car as well (tools/car-stills.py)
+if (PARK) $('cars').onclick = () => { fold('ctl', false); vehicles(!PARK.on); if (pic) show(); };
 for (const k in sw) $(k).onclick = () => { sw[k] = !sw[k]; if (k === 'slides' && sw[k] && here === 'main' && me.x > 9700 && me.y > 5980 && me.y < 8000 && Math.abs(yaw) < .8) me.y = 5300; apply(); };      // stay on the living room side when the partition closes in front of you
 let havePics = false; const pics = () => 'stills/' + (time === 'day' ? '' : time + '/'); function stills() { const t = time; fetch(pics() + 'blender-back.webp', { method: 'HEAD' }).then(r => { if (t !== time) return; havePics = r.ok; $('pic').hidden = !r.ok || inCab(me.x, me.y); if (!r.ok && pic) { pic = false; show(); } }); } stills();      // no button until the pictures of this time are rendered
 if (have.length > 1) { $('time').innerHTML = have.map(t => `<button type="button" data-t="${t}" aria-pressed="${t === time}">${SUN[t]}${TIMES[t].label}</button>`).join(''); clock(); $('time').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t) { fold('when', false); $('now').focus({ preventScroll: true }); setTime(t); } }; $('now').onclick = () => { const on = !document.body.classList.contains('when'); if (on && small.matches) { fold('ctl', false); fold('map', false); } fold('when', on); };
