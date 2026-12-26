@@ -124,7 +124,7 @@ async function recolour(zone, tell = () => {}) {      // same room, pictures of 
   z.time = t; z.big = false; z.rt?.dispose(); z.rt2?.dispose(); return true;
 }
 async function setTime(t) {
-  if (t === time) return; time = t; for (const b of $('time').children) b.setAttribute('aria-pressed', b.dataset.t === t); if (pic) { pic = false; show(); } stills(); const bar = k => { if (time === t) { $('thin').hidden = k >= 1; $('thin').style.transform = `scaleX(${k})`; } }; bar(.02);
+  if (t === time) return; time = t; for (const b of $('time').children) b.setAttribute('aria-pressed', b.dataset.t === t); if (pic) show(); stills(); const bar = k => { if (time === t) { $('thin').hidden = k >= 1; $('thin').style.transform = `scaleX(${k})`; } }; bar(.02);
   try {
     const first = here; await recolour(first, k => bar(Math.max(.02, k * (first === 'outside' ? 1 : .6)))); if (time !== t) return; light(); if (first !== 'outside') await recolour('outside', k => bar(.6 + k * .4)); if (time !== t) return; bar(1); shoot('outside'); mirror(); if (Z[first]?.root) shoot(first); sharp(here, true);
     for (const k of Object.keys(Z)) if (time === t && await recolour(k) && Z[k]?.root) shoot(k);
@@ -183,7 +183,7 @@ function apply() {      // a switch belongs to the house, so rooms that load lat
   $('slides').hidden = pic || here !== 'main'; $('closed').hidden = pic || !Z[here]?.shut.length; for (const k in sw) $(k).setAttribute('aria-pressed', sw[k]);
 }
 for (const k in sw) $(k).onclick = () => { sw[k] = !sw[k]; if (k === 'slides' && sw[k] && here === 'main' && me.x > 9700 && me.y > 5980 && me.y < 8000 && Math.abs(yaw) < .8) me.y = 5300; apply(); };      // stay on the living room side when the partition closes in front of you
-const pics = () => 'stills/' + (time === 'day' ? '' : time + '/'); function stills() { const t = time; fetch(pics() + 'blender-back.webp', { method: 'HEAD' }).then(r => { if (t === time) $('pic').hidden = !r.ok; }); } stills();      // no button until the pictures of this time are rendered
+const pics = () => 'stills/' + (time === 'day' ? '' : time + '/'); function stills() { const t = time; fetch(pics() + 'blender-back.webp', { method: 'HEAD' }).then(r => { if (t !== time) return; $('pic').hidden = !r.ok; if (!r.ok && pic) { pic = false; show(); } }); } stills();      // no button until the pictures of this time are rendered
 if (have.length > 1) { $('time').innerHTML = have.map(t => `<button type="button" data-t="${t}" aria-pressed="${t === time}">${TIMES[t].label}</button>`).join(''); $('time').onclick = e => { const t = e.target.dataset?.t; if (t) setTime(t); }; }      // no choice until a second time is finished
 $('climb').onclick = () => view(storey() === 3 ? 'terrace' : 'roof');
 $('pic').onclick = () => { fold('ctl', false); if (!pic) cur = nearest(); pic = !pic; sw.slides = sw.closed = false; view(cur); };
