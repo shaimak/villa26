@@ -70,11 +70,39 @@ function glassy(o, z) {
     const s = new THREE.InstancedMesh(STICK, edge(), seg.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0); seg.forEach(([p, q], i) => { const d = q.clone().sub(p), l = d.length(); s.setMatrixAt(i, M.compose(p.add(q).multiplyScalar(.5), Q.setFromUnitVectors(X, d.divideScalar(l)), new THREE.Vector3(l, .011, .011))); }); s.name = 'glassrim'; s.frustumCulled = false; o.add(s);
   }
 }
-const slid = []; function sliding(to) {      // the open half of a sliding window: glass when you look from the garden, gone when you come close to walk through
-  for (const q of HOUSE.boxes) if (q.m === 'glass') { const X = q.x1 - q.x0 > q.y1 - q.y0, [lo, hi] = X ? [q.x0, q.x1] : [q.y0, q.y1], w = hi - lo;
-    if (!HOUSE.boxes.some(b => b.m === 'frame' && b.f === q.f && (X ? Math.abs(b.x0 - lo + w) < 3 && Math.abs(b.x1 - hi) < 3 && b.y0 < q.y1 && b.y1 > q.y0 : Math.abs(b.y0 - lo + w) < 3 && Math.abs(b.y1 - hi) < 3 && b.x0 < q.x1 && b.x1 > q.x0))) continue;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w / 1000, (q.z1 - q.z0) / 1000), PANE.clone()), mid = (lo - w / 2) / 1000, at = (X ? q.y0 + q.y1 : q.x0 + q.x1) / 2000; m.position.set(X ? mid : at, (q.z0 + q.z1) / 2000, X ? at : mid);
-    const s = indoors(m.position.clone().add(new THREE.Vector3(X ? 0 : .5, 0, X ? .5 : 0))) ? -1 : 1; m.rotation.y = X ? (s > 0 ? 0 : Math.PI) : s * Math.PI / 2; m.name = 'glasswindow'; m.userData.w = w / 2000; to.add(m); panes.push(m.material); slid.push(m); }
+// ---------- glass doors. The model has their frames fixed and one half open, so the page takes out the posts that stand in the way and puts in real panels: they slide behind the fixed half when you come close. The living room's glass door swings out to the side yard
+const GATES = []; for (const q of HOUSE.boxes) if (q.m === 'glass' && !q.ghost) { const X = q.x1 - q.x0 > q.y1 - q.y0, [lo, hi] = X ? [q.x0, q.x1] : [q.y0, q.y1], w = hi - lo, over = b => X ? b.y0 < q.y1 && b.y1 > q.y0 : b.x0 < q.x1 && b.x1 > q.x0, span = b => X ? [b.x0, b.x1] : [b.y0, b.y1], F = HOUSE.boxes.filter(b => b.m === 'frame' && b.f === q.f && over(b));
+  if (!F.some(b => Math.abs(span(b)[0] - lo + w) < 3 && Math.abs(span(b)[1] - hi) < 3)) continue; const mid = lo - w / 2, two = F.some(b => { const [a, c] = span(b); return c - a < 70 && Math.abs((a + c) / 2 - mid) < 5; });
+  GATES.push({ X, at: (X ? q.y0 + q.y1 : q.x0 + q.x1) / 2000, a: (lo - w) / 1000, b: lo / 1000, end: hi / 1000, z0: q.z0 / 1000, z1: q.z1 / 1000, n: two ? 2 : 1, k: 0 }); }
+GATES.push({ swing: true, X: false, at: 15.8025, a: 2.55, b: 3.61, end: 3.61, z0: 0, z1: 2.75, n: 1, k: 0, inside: [[15100, 5250], [15100, 3080]] });      // the way in goes round the sofa
+const PRUNE = GATES.flatMap(g => g.swing ? [[15.76, 2.54, 15.86, 3.62, -.01, .08], [15.76, 2.54, 15.86, 3.62, 2.65, 2.745], [15.79, 2.54, 15.825, 3.62, .06, 2.67]] : g.n < 2 ? [] : [[(g.a + g.b) / 2 - .04, g.at - .06, (g.a + g.b) / 2 + .04, g.at + .06, g.z0 - .01, g.z1 + .01]].map(([a, b, c, d, e, f]) => g.X ? [a, b, c, d, e, f] : [b, a, d, c, e, f]));
+function prune(o) {
+  const I = o.geometry.index, P = o.geometry.attributes.position, v = new THREE.Vector3(), keep = [], inside = (i, r) => { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); return v.x > r[0] && v.x < r[2] && v.z > r[1] && v.z < r[3] && v.y > r[4] && v.y < r[5]; };
+  for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (!PRUNE.some(r => inside(t[0], r) && inside(t[1], r) && inside(t[2], r))) keep.push(...t); } if (keep.length < I.count) o.geometry.setIndex(keep);
+}
+const BLACK = new THREE.MeshBasicMaterial({ color: '#0e0e0f' }), SHEEN = new THREE.MeshBasicMaterial({ color: '#dfe9e6', transparent: true, opacity: .07, depthWrite: false }), STEEL = new THREE.MeshBasicMaterial({ color: '#77736c' });
+function sliding(to) {
+  const bars = (list, m) => { const p = list.flatMap(([a, b, c, d, e, f]) => [...new THREE.BoxGeometry(d - a, e - b, f - c).translate((a + d) / 2, (b + e) / 2, (c + f) / 2).toNonIndexed().attributes.position.array]), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); const o = new THREE.Mesh(g, m); o.name = 'leaf'; return o; };
+  for (const g of GATES) { const out = g.swing || !indoors(new THREE.Vector3(g.X ? (g.a + g.b) / 2 : g.at + .5, g.z0 + 1, g.X ? g.at + .5 : (g.a + g.b) / 2)) ? 1 : -1, w = (g.b - g.a) / g.n, h = g.z1 - g.z0; g.out = out; g.leaves = [];
+    for (let i = 0; i < g.n; i++) {      // a leaf is drawn along x from 0 to w, its outer face towards +z
+      const l = new THREE.Group(), t = g.swing ? .07 : .055, lead = !i || g.swing; l.add(bars([[0, .006, -.015, t, h - .004, .015], [w - t, .006, -.015, w, h - .004, .015], [t, h - .06, -.014, w - t, h - .004, .014], [t, .006, -.014, w - t, .07, .014]], BLACK));
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, h - .13), PANE.clone()); p.position.set(w / 2, h / 2 + .005, 0); p.name = 'glasswindow'; if (out * (g.X ? 1 : -1) < 0) p.rotation.y = Math.PI; l.add(p); panes.push(p.material); const q = new THREE.Mesh(p.geometry, SHEEN); q.position.copy(p.position); q.rotation.y = p.rotation.y + Math.PI; q.name = 'glassleaf'; l.add(q);
+      if (lead) { const x = g.swing ? w - t / 2 : t / 2; l.add(bars([1, -1].flatMap(s => [[x - .008, .9, s > 0 ? .045 : -.061, x + .008, 1.3, s > 0 ? .061 : -.045], [x - .006, .94, s > 0 ? .015 : -.045, x + .006, .955, s > 0 ? .045 : -.015], [x - .006, 1.245, s > 0 ? .015 : -.045, x + .006, 1.26, s > 0 ? .045 : -.015]]), STEEL)); }
+      const from = g.a + w * i, side = g.swing ? 0 : -.057 * out; l.rotation.y = g.X ? 0 : -Math.PI / 2; l.position.set(g.X ? from : g.at + side, g.z0, g.X ? g.at + side : from); l.userData.from = from; to.add(l); g.leaves.push(l);
+    } }
+}
+function gates(dt) {
+  for (const g of GATES) if (g.leaves) { const gap = g.X ? me.y / 1000 - g.at : me.x / 1000 - g.at, along = (g.X ? me.x : me.y) / 1000, near = !H.on && Math.abs(me.z / 1000 - g.z0) < 1 && Math.abs(gap) < (at ? .5 : 1.9) && along > g.a - .6 && along < g.end + .6;
+    if (Math.abs((near ? 1 : 0) - g.k) < .0005) continue; g.k += ((near ? 1 : 0) - g.k) * Math.min(1, dt * 4.5);
+    for (const l of g.leaves) if (g.swing) l.rotation.y = -Math.PI / 2 + 1.45 * g.k; else l.position[g.X ? 'x' : 'z'] = l.userData.from + (g.b - g.a - .07) * g.k; }
+}
+// a tap on the far side of a glass door: walk through the opening, also when the tap went through the fixed half
+function route(x, y) {
+  const walk = pts => { const p = { x: me.x, y: me.y, z: me.z }; let l = 0; for (const [a, b] of pts) { const d = Math.hypot(a - p.x, b - p.y), n = Math.ceil(d / 60), dx = (a - p.x) / n, dy = (b - p.y) / n; for (let i = 0; i < n; i++) { HOUSE.step(p, dx, dy); if (!isFinite(p.z)) return 1e9; } if (Math.hypot(a - p.x, b - p.y) > 200) return 1e9; l += d; } return l; };
+  const straight = [[x, y]], ways = []; for (const g of GATES) { if (Math.abs(me.z / 1000 - g.z0) > 1) continue; const s = Math.sign((g.X ? me.y : me.x) / 1000 - g.at), e = Math.sign((g.X ? y : x) / 1000 - g.at); if (s === e) continue; const c = (g.a + g.b) * 500, P = d => g.X ? [c, g.at * 1000 + d * 650] : [g.at * 1000 + d * 650, c], leave = s !== g.out;
+    let hall = g.inside || []; if (hall.length && Math.abs((leave ? me.x : x) - hall[0][0]) < 500) hall = []; ways.push([...(leave ? hall : []), P(s), P(e), ...(leave ? [] : [...hall].reverse()), [x, y]]); }
+  const door = GATES[GATES.length - 1], sofa = Math.abs(me.z) < 1000 && (me.x / 1000 - door.at) * (x / 1000 - door.at) < 0 && indoors(new THREE.Vector3(Math.min(x, me.x) / 1000, 1, (x < me.x ? y : me.y) / 1000)) && (x < me.x ? y : me.y) < 5700;      // never straight through the living room's sofa
+  if (!sofa && walk(straight) < 1e9) return straight; const best = ways.map(p => [walk(p), p]).sort((a, b) => a[0] - b[0])[0]; return best && best[0] < 1e9 ? best[1] : straight;
 }
 const panes = [], mirror = () => { const e = Z.outside?.rt?.texture; if (e) for (const m of panes) if (m.envMap !== e) { m.envMap = e; m.needsUpdate = true; } };
 // ---------- rooms load when you are near them: sharp pictures where you are, half-size ones next door
@@ -93,7 +121,7 @@ function load(zone) {
     z.root = g.scene; const jobs = []; g.scene.updateMatrixWorld(true);
     const meshes = []; g.scene.traverse(o => o.isMesh && meshes.push(o)); const texOf = {};
     for (const o of meshes) {
-      let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = p.name, base = name.replace(/\d+$/, ''); o.name = name;
+      let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = p.name, base = name.replace(/\d+$/, ''); o.name = name; if (/^(shell|glass)$/.test(name) && (zone === 'main' || zone === 'fun' || zone === 'outside') && o.geometry.index) prune(o);
       if (base === 'led') { o.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0' }); continue; }
       if (base === 'glass') { o.material = new THREE.MeshStandardMaterial({ color: '#c3d6cf', transparent: true, opacity: .13, roughness: .05, metalness: .2, depthWrite: false }); z.env.push(o); glassy(o, z); continue; }
       if (base === 'metal') { z.env.push(o); continue; }
@@ -213,7 +241,8 @@ el.addEventListener('pointerup', e => {
   lift(e); if (!down) return; const tap = down.far < 8, list = document.body.classList.contains('when'); down = null; if (list) fold('when', false); if (!tap || list) return; if (small.matches && document.body.classList.contains('ctl')) return fold('ctl', false); ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam);
   if (H.on) { if (H.f === ALL) { if (H.k < .95) return; const on = y => ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());      // from above: the roof, then the terrace, then the ground around the house
     const p = on(LEVEL[3] / 1000), t = on(7.425), g = on(-.28), place = n => into(ROOMS.find(r => r.name === n)); if (p && p.x > 0 && p.x < 10.2 && p.z > 0 && p.z < (p.x < 4.8 ? 16.3 : 14.3)) { view('roof'); if (top(p.x * 1000, p.z * 1000)) { me.x = p.x * 1000; me.y = p.z * 1000; at = false; show(); } house(false); } else if (t && t.x > 10.2 && t.x < 16.3 && t.z > -.1 && t.z < 16.4) place('Terrace'); else if (g && !behind(g)) { const r = ROOMS.find(r => r.f === 0 && r.top !== undefined && g.x * 1000 > r.r[0] && g.x * 1000 < r.r[2] && g.z * 1000 > r.r[1] && g.z * 1000 < r.r[3]); if (r) into(r); } return; } const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -LEVEL[H.f] / 1000), new THREE.Vector3()), r = p && ROOMS.find(r => r.f === H.f && p.x * 1000 > r.r[0] && p.x * 1000 < r.r[2] && p.z * 1000 > r.r[1] && p.z * 1000 < r.r[3]); if (r && H.k > .95) into(r); return; }
-  if (trip.length || drawn < 1) return; const h = ray.intersectObject(root, true).find(h => !/^(glass|trees|curtain|closed)/.test(h.object.name) && h.object.visible && h.object.parent.visible); if (h && storey() === 2 && h.point.x > 10.4 && h.point.x < 11.2 && h.point.z > 4.6 && h.point.z < 5.4 && h.point.y > 7.55) return view('roof'); if (h) { goal = { x: h.point.x * 1000, y: h.point.z * 1000, d: 1e9, t: 0 }; begin(); } });
+  if (trip.length || drawn < 1) return; const h = ray.intersectObject(root, true).find(h => !/^(glass|leaf|trees|curtain|closed)/.test(h.object.name) && h.object.visible && h.object.parent.visible); if (h && storey() === 2 && h.point.x > 10.4 && h.point.x < 11.2 && h.point.z > 4.6 && h.point.z < 5.4 && h.point.y > 7.55) return view('roof'); if (h) { walkTo(h.point.x * 1000, h.point.z * 1000); begin(); } });
+const walkTo = (x, y) => { const [[a, b], ...next] = route(x, y); goal = { x: a, y: b, d: 1e9, t: 0, next }; };
 function size() { gl.setSize(innerWidth, innerHeight); const p = gl.getPixelRatio(); U.res.value.set(innerWidth * p, innerHeight * p); mir.setSize(innerWidth * p * .6 | 0, innerHeight * p * .6 | 0); cam.aspect = innerWidth / innerHeight; cam.fov = (innerWidth < innerHeight ? 78 : 62) * zoom; cam.updateProjectionMatrix(); H.move = true; } addEventListener('resize', size);
 const TOP = { floor: [[150, 550, 9650, 13700], [150, 13000, 4250, 15700]], boxes: [[-250, 100, 280, 1400], [-250, 2800, 280, 4000], [-250, 11230, 280, 12430], [7350, 2250, 9550, 4400]] };      // the roof: stay half a metre from every edge, and walk round the white boxes and the lift box
 const top = (x, y) => TOP.floor.some(q => x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3]) && !TOP.boxes.some(q => x > q[0] - 250 && x < q[2] + 250 && y > q[1] - 250 && y < q[3] + 250);
@@ -322,11 +351,11 @@ function frame(t) {
   const dt = Math.max(0, Math.min(.05, (t - last) / 1000)); last = t; if (keys.has('ArrowLeft')) yaw += 1.6 * dt; if (keys.has('ArrowRight')) yaw -= 1.6 * dt;
   if (!goal && trip.length) goal = { x: trip[0][0], y: trip[0][1], d: 1e9, t: 0 };
   let f = 0, s = 0; for (const k of keys) if (MOVE[k]) { f += MOVE[k][0]; s += MOVE[k][1]; }
-  let dx = -Math.sin(yaw) * f + Math.cos(yaw) * s, dy = -Math.cos(yaw) * f - Math.sin(yaw) * s; if (goal) { dx = goal.x - me.x; dy = goal.y - me.y; if (trip.length) turn(Math.atan2(-dx, -dy), -.04, dt * 3); if (Math.hypot(dx, dy) < 60) { goal = null; if (trip.length && !(trip.shift(), trip.length)) settle = [-.72, -.06]; } }
+  let dx = -Math.sin(yaw) * f + Math.cos(yaw) * s, dy = -Math.cos(yaw) * f - Math.sin(yaw) * s; if (goal) { dx = goal.x - me.x; dy = goal.y - me.y; if (trip.length) turn(Math.atan2(-dx, -dy), -.04, dt * 3); if (Math.hypot(dx, dy) < 60) { const [n, ...next] = goal.next || []; goal = n ? { x: n[0], y: n[1], d: 1e9, t: 0, next } : null; if (trip.length && !(trip.shift(), trip.length)) settle = [-.72, -.06]; } }
   if (settle) { if (down || keys.size || goal || H.on || turn(...settle, dt * 2.5) < .01) settle = null; }
   const l = Math.hypot(dx, dy); if (l > 0) { const d = Math.min((trip.length ? trip.length > 1 ? 4600 : 2300 : 2100) * dt, goal ? l : 1e9), m = step(dx / l * d, dy / l * d); if (goal) { const r = Math.hypot(goal.x - me.x, goal.y - me.y); goal.t = r < goal.d - 1 ? 0 : goal.t + dt; goal.d = Math.min(goal.d, r); if (goal.t > .5) { goal = null; if (trip.length) view('entry'); } } const k = zoneAt(me.x / 1000, me.y / 1000, me.z / 1000 + 1.2); if (k !== here) { enter(k); } if (m > 0) { at = false; const n = nameHere(); if (!pic && $('place').textContent !== n) show(); } }
   eye += (me.z / 1000 + EYE - eye) * Math.min(1, dt * 9); cam.position.set(me.x / 1000, eye, me.y / 1000); cam.rotation.set(pitch, yaw, 0, 'YXZ'); fly(dt);
-  for (const m of slid) m.visible = Math.hypot(me.x / 1000 - m.position.x, me.y / 1000 - m.position.z) > 2.4 || Math.abs(me.z / 1000 - m.position.y) > 3;
+  gates(dt);
   for (const d of doors) {                                                          // each leaf opens the one way it does in the house
     const mid = (d.hinge + d.other) / 2, px = me.x / 1000, py = me.y / 1000, [gap, along] = d.axis === 'x' ? [px - d.at, py - mid] : [py - d.at, px - mid], near = Math.abs(me.z / 1000 - d.z) < 1 && Math.abs(gap) < (at ? .5 : 1.5) && Math.abs(along) < 1.1; if (near && !d.on) d.way = d.side || (gap > 0 ? -1 : 1); d.on = near;
     const aim = near ? 1.5 * d.way * Math.sign(d.other - d.hinge) * (d.axis === 'x' ? 1 : -1) : 0; d.a += (aim - d.a) * Math.min(1, dt * 5); d.o.rotation.y = d.a;
@@ -340,4 +369,4 @@ function frame(t) {
   dim.visible = false; reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); dims(); gl.render(scene, cam); gl.setScissorTest(false);
 }
 dock(); small.addEventListener('change', dock); load('main'); size(); view('front'); say(); gl.setAnimationLoop(frame);
-window.room = { THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
+window.room = { THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, GATES, walkTo, get goal() { return goal; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
