@@ -1,1 +1,1 @@
-[{"id":"lift","zone":"main","rooms":["Drawing room"],"name":"Wall behind the lift","cut":[[7.38,5.945,-0.02,9.92,6.72,3.01]],"keep":"curtain","look":[8.7,9.6,0,-0.08],"list":[{"n":1,"name":"Lit marble, floating shelf","dir":"main/spots/lift-5"}],"today":"Drawing and bench"}]
+[{"id":"lift","zone":"main","rooms":["Drawing room"],"name":"Wall in front of the lift","cut":[[7.38,5.945,-0.02,9.92,6.72,3.01]],"keep":"curtain","look":[8.7,9.6,0,-0.08],"list":[{"n":1,"name":"Lit marble, floating shelf","dir":"main/spots/lift-5"}],"today":"Drawing and bench","tab":"Lift wall"}]
