@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { partitions, DESIGN_LIST } from './partitions.js?s=e5050f02';
+import { partitions, DESIGN_LIST, LOOK_LIST } from './partitions.js?s=25fa230d';
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
 let gl; try { gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { note('This browser cannot show 3D. Try Chrome or Safari on a newer device.'); throw e; }
@@ -276,13 +276,16 @@ function weave(m, [name, strong, KEEP]) {
 }
 // ---------- sliding partition: 0 is the one in the model, as rendered, and what opens first. The others are drawn in code (partitions.js), by day only, and built when somebody picks one
 const PART_ROOMS = /^(Living room|Drawing room)$/, SEEN = [[12.6, 3, 1.6], [12.4, 9.5, 1.6]]; let PT = null, partN = (() => { try { return +localStorage.getItem('partition') || 0; } catch { return 0; } })(); if (!DESIGN_LIST.some(o => o.n === partN)) partN = 0;
+let partL = (() => { try { return localStorage.getItem('look') || ''; } catch { return ''; } })(); if (!LOOK_LIST.some(o => o.id === partL)) partL = LOOK_LIST[0].id;      // the look of the new doors: the same one on every way of sliding
 const partShown = () => time === 'day' ? partN : 0, partHere = () => !pic && here === 'main' && PART_ROOMS.test($('place').textContent);
 function unpart() { if (!PT) return; PT.drop(); PT.rts.forEach(r => r.dispose()); PT = null; }
 function syncPart() {
   const z = Z.main, n = partShown(); if (!z?.root?.parent) return; if (!n || PT?.room !== z.root) unpart(); if (!n) return;
-  if (!PT) { for (const p of z.slides || []) p.visible = false; const rts = SEEN.map(e => around(z, e)); PT = partitions({ THREE, root, room: z.root, env: rts.map(r => r.texture), plain: phone, aniso: maxAn }); PT.room = z.root; PT.rts = rts; } PT.choose(n); PT.set(part * part * (3 - 2 * part));
+  if (!PT) { for (const p of z.slides || []) p.visible = false; const rts = SEEN.map(e => around(z, e)); PT = partitions({ THREE, root, room: z.root, env: rts.map(r => r.texture), plain: phone, aniso: maxAn }); PT.room = z.root; PT.rts = rts; } PT.choose(n, partL); PT.set(part * part * (3 - 2 * part));
 }
-function partOption(n) { partN = n; try { localStorage.setItem('partition', n); } catch {} if (n && time !== 'day') setTime('day'); else syncPart(); apply(); }
+function partLook(id) { partL = id; try { localStorage.setItem('look', id); } catch {} syncPart(); facePart(); apply(); }
+function partOption(n) { partN = n; try { localStorage.setItem('partition', n); } catch {} if (n && time !== 'day') setTime('day'); else syncPart(); facePart(); apply(); }
+function facePart() { sw.slides = true; settle = [Math.atan2(me.x - 12820, me.y - 5850), -.05]; }      // whoever picks doors wants to see them: they close and you turn to them
 const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
 async function sharp(zone, big) {                                                   // swap pictures one by one so walking stays smooth
   const z = Z[zone]; if (phone || !z || z.big === big) return; z.big = big; await z.ready; const files = [...new Set(z.pics.map(p => p.file))].filter(f => f !== 'trees');
@@ -380,13 +383,14 @@ function apply() {      // a switch belongs to the house, so rooms that load lat
 let optOpen = true; const PART_NOW = 'Fluted glass, 6 doors';
 function options() {      // the designs to choose from: only by day, and only while you stand in the room they belong to. Evening and night show the first one
   const p = $('place').textContent, d = DESIGNS[here]; let l = null, now, at_, of = 'Design: ';
-  if (pic || time !== 'day') ; else if (Z.main?.root && partHere()) { at_ = 'p'; now = partShown(); of = 'Partition: '; l = [{ n: 0, name: PART_NOW, label: 'Original' }, ...DESIGN_LIST.map(o => ({ ...o, label: small.matches ? o.n : 'Partition ' + o.n }))]; }
+  if (pic || time !== 'day') ; else if (Z.main?.root && partHere()) { at_ = 'p'; now = partShown(); of = 'Partition: '; l = [{ n: 0, name: PART_NOW, label: 'Original' }, ...DESIGN_LIST.map(o => ({ ...o, label: o.n, full: 'Partition ' + o.n }))]; }
   else if (here === 'service' && p === 'Kitchen') { at_ = 'c'; now = toneN; of = 'Lower cabinets: '; l = TONES.map(([name, label], n) => ({ n, name, label })); }
   else if (d && p === d.room) { at_ = 'n'; now = design(here).n; l = d.list.filter((o, i, a) => a.findIndex(q => q.n === o.n) === i).map(o => ({ n: o.n, name: o.name, label: 'Option ' + o.n })); }
   $('des').hidden = !l; $('opt').hidden = !l || !optOpen; $('des').setAttribute('aria-expanded', !!l && optOpen); if (!l) return; const key = [here, at_, now, small.matches].join(); if ($('opt').dataset.k === key) return; $('opt').dataset.k = key; was = '';
-  $('opt').innerHTML = `<p>${of}<b>${l.find(o => o.n === now).name}</b></p>` + l.map(o => `<button type="button" data-${at_}="${o.n}" aria-pressed="${o.n === now}" aria-label="${o.label}: ${o.name}" title="${o.name}">${o.label}</button>`).join('') + (at_ === 'p' ? '<a href="partition/">Sizes and how the doors slide</a>' : '');
+  $('opt').innerHTML = `<p>${of}<b>${l.find(o => o.n === now).name}</b></p>` + l.map(o => `<button type="button" data-${at_}="${o.n}" aria-pressed="${o.n === now}" aria-label="${o.full || o.label}: ${o.name}" title="${o.name}">${o.label}</button>`).join('') + (at_ === 'p' && now ? `<label>Look <select>${LOOK_LIST.map(o => `<option value="${o.id}"${o.id === partL ? ' selected' : ''}>${o.name}</option>`).join('')}</select></label>` : '') + (at_ === 'p' ? '<a href="partition/">Sizes and how the doors slide</a>' : '');
 }
 $('des').onclick = () => { fold('ctl', false); optOpen = small.matches || !optOpen; options(); if (optOpen) $('opt').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true }); };
+$('opt').onchange = e => { if (e.target.tagName === 'SELECT') { partLook(e.target.value); $('opt').querySelector('select')?.focus({ preventScroll: true }); } };
 $('opt').onclick = e => { const c = e.target.closest('button')?.dataset.c; if (c !== undefined) { freeze(); tone(+c); apply(); $('opt').querySelector(`[data-c="${c}"]`)?.focus({ preventScroll: true }); requestAnimationFrame(() => melt(500)); return; } const q = e.target.closest('button')?.dataset.p; if (q !== undefined) { partOption(+q); $('opt').querySelector(`[data-p="${q}"]`)?.focus({ preventScroll: true }); return; } const n = +e.target.closest('button')?.dataset.n; if (n) { choose(n); $('opt').querySelector(`[data-n="${n}"]`)?.focus({ preventScroll: true }); } };
 const over = o => { if (!o.shot) { o.shot = new Image(); o.shot.onload = () => was = ''; o.shot.src = o.plan + V; } return o.shot.naturalWidth && o.shot; };      // the small plan shows the chosen design too
 const withCar = () => RENDERS.includes(cur);      // these realistic renders exist with the car as well (tools/car-stills.py)
@@ -560,4 +564,4 @@ function frame(t) {
   dim.visible = false; glassWall(); reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); dims(); gl.render(scene, cam); gl.setScissorTest(false);
 }
 dock(); small.addEventListener('change', dock); load('main').then(() => CAB && cabin()).catch(e => console.error(e)); size(); view('front'); say(); gl.setAnimationLoop(frame);
-window.room = { get partition() { return PT; }, partOption, choose, design, ink, THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, GATES, RIDE, PARK, vehicles, call, walkTo, get goal() { return goal; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
+window.room = { get partition() { return PT; }, partOption, partLook, choose, design, ink, THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, GATES, RIDE, PARK, vehicles, call, walkTo, get goal() { return goal; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
