@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from './partitions.js?s=f919d05c';
+import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from './partitions.js?s=f62d0201';
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
 let gl; try { gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { note('This browser cannot show 3D. Try Chrome or Safari on a newer device.'); throw e; }
@@ -221,7 +221,8 @@ const chosen = (() => { try { return JSON.parse(localStorage.getItem('designs'))
 // `first` is the design shown before anybody chooses; a room without a name (`room`) has no buttons: its new daylight pictures simply take over by day
 const design = zone => { const d = DESIGNS[zone]?.list; return !d ? null : d.find(o => o.n === (chosen[zone] ?? DESIGNS[zone].first) && (!o.times || o.times.includes(time))) || d.find(o => !o.times); }, dir = zone => { const c = design(zone); return c?.times ? `${zone}/options/${c.dir || c.n}` : zone; };
 const tex = (zone, name, big, t = time) => again(() => img.loadAsync(`${Z[zone]?.dir || zone}/${t === 'day' ? '' : t + '/'}${big ? '' : 'phone/'}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
-let busy = 0, done = 0; const tick = n => { if (n > 0) busy += n; else done -= n; if (done >= busy) busy = done = 0; say(); };
+let busy = 0, done = 0, swaps = 0; const count = p => { tick(1); return p.finally(() => tick(-1)); }, swapping = async p => { swaps++; say(); try { return await p; } finally { swaps--; say(); } };      // swaps: a design you chose is on its way
+const tick = n => { if (n > 0) busy += n; else done -= n; if (done >= busy) busy = done = 0; say(); };
 const share = k => { const z = Z[k]; return !z ? 0 : z.root?.parent ? 1 : .7 * z.glb + .28 * (z.n ? z.d / z.n : 0); };      // how much of a zone has arrived
 function lidOff(o) {      // the closed top of the store is part of the lounge and only showed as a black square on the first floor plan
   const p = new THREE.Vector3(), P = o.geometry.attributes.position, I = o.geometry.index, k = []; const top = i => { p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); return p.x > 7.4 && p.x < 9.5 && p.z < 2.4 && p.y > 5.6 && p.y < 5.85; };
@@ -280,13 +281,13 @@ const spotNow = q => time === 'day' && q.list.some(o => o.n === spotN[q.id]) ? s
 async function fetchSpots(zone) {      // what is chosen and not here yet
   await Promise.all(spotsOf(zone).map(async q => {
     const n = spotNow(q); if (!n || q.part?.n === n && q.part.z === Z[zone] ) return; if (q.next?.n === n) return q.next.ready; const d = q.list.find(o => o.n === n).dir, next = q.next = { n, env: [], wet: [] };      // already on its way: wait for it
-    return next.ready = (async () => {
-    const g = await again(() => gltf.loadAsync(d + '/room.glb' + V)), T = {}, jobs = []; next.root = g.scene; g.scene.traverse(o => { if (!o.isMesh) return; let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = o.name = p.name, base = name.replace(/\d+$/, ''); o.userData.spot = true;
+    return next.ready = count((async () => {
+    const g = await count(again(() => gltf.loadAsync(d + '/room.glb' + V))), T = {}, jobs = []; next.root = g.scene; g.scene.traverse(o => { if (!o.isMesh) return; let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = o.name = p.name, base = name.replace(/\d+$/, ''); o.userData.spot = true;
       if (base === 'led') { o.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0' }); return; } if (base === 'metal') { next.env.push(o); return; }
-      jobs.push((T[name] ||= again(() => img.loadAsync(`${d}/${phone ? 'phone/' : ''}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAn; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; })).then(map => {
+      jobs.push((T[name] ||= count(again(() => img.loadAsync(`${d}/${phone ? 'phone/' : ''}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAn; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; }))).then(map => {
         const wet = /^(panel|hard)7$/.test(name); if ((wet || SHINE[base]) && !o.geometry.attributes.normal) { if (o.geometry.index) o.geometry = o.geometry.toNonIndexed(); o.geometry.computeVertexNormals(); }
         o.material = wet || SHINE[base] ? new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: wet ? .3 : SHINE[base] }) : new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0 }); (wet ? next.wet : SHINE[base] ? next.env : []).push(o); })); });
-    await Promise.all(jobs); if (q.next !== next) scrap(next); else next.done = true; })().catch(e => { if (q.next === next) q.next = null; throw e; });
+    await Promise.all(jobs); if (q.next !== next) scrap(next); else next.done = true; })()).catch(e => { if (q.next === next) q.next = null; throw e; });
   }));
 }
 function scrap(p) { p?.root?.traverse(o => { if (o.isMesh) { o.geometry.dispose(); (o.material.emissiveMap || o.material.map)?.dispose(); o.material.dispose(); } }); }
@@ -305,7 +306,7 @@ function fitSpots(zone, always) {      // puts the chosen pieces in and takes to
   z.rt?.dispose(); z.rt2?.dispose(); shoot(zone); if (zone === 'main' && z.time === time && z.root.parent) syncPart(); return true;
 }
 async function chooseSpot(q, n) {
-  spotN[q.id] = n; try { localStorage.setItem('spots', JSON.stringify(spotN)); } catch {} apply(); freeze(); try { await fetchSpots(q.zone); } catch (e) { console.error(e); q.next = null; spotN[q.id] = q.part?.n || 0; note('This design did not load. Try again.'); }
+  spotN[q.id] = n; try { localStorage.setItem('spots', JSON.stringify(spotN)); } catch {} apply(); freeze(); try { await swapping(fetchSpots(q.zone)); } catch (e) { console.error(e); q.next = null; spotN[q.id] = q.part?.n || 0; note('This design did not load. Try again.'); }
   fitSpots(q.zone); apply(); for (let i = 0; i < 4; i++) await Promise.race([new Promise(requestAnimationFrame), nap(300)]); melt(700);
 }
 // a desk that stands up: the layers named in options.json (`raise`) glide up
@@ -365,7 +366,7 @@ async function remake(zone) {      // the same room in another design. The old o
 }
 async function choose(n) {
   const zone = here, l = DESIGNS[zone]?.list || [], c = l.find(o => o.n === n && (!o.times || o.times.includes(time))) || l.find(o => o.n === n); if (!c || c === design(zone)) return; chosen[zone] = n; try { localStorage.setItem('designs', JSON.stringify(chosen)); } catch {} apply(); if (c.times && !c.times.includes(time)) return setTime(c.times[0]);
-  freeze(); await remake(zone); for (let i = 0; i < 4; i++) await Promise.race([new Promise(requestAnimationFrame), nap(300)]); if (design(zone) === c) melt(700);
+  freeze(); await swapping(remake(zone)); for (let i = 0; i < 4; i++) await Promise.race([new Promise(requestAnimationFrame), nap(300)]); if (design(zone) === c) melt(700);
 }
 function wipe(z) { if (PT?.room === z.root) unpart(); for (const q of SPOTLIST) if (q.part?.z === z) q.part = null; root.remove(z.root); z.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; (m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map)?.dispose(); m.dispose(); const i = panes.indexOf(m); if (i >= 0) panes.splice(i, 1); } }); z.rt?.dispose(); z.rt2?.dispose(); }
 function drop(zone) { const z = Z[zone]; if (!z?.root) return; wipe(z); for (let i = doors.length; i--;) if (doors[i].zone === zone) doors.splice(i, 1); if (RIDE) { const f = ['main', 'lounge', 'fun'].indexOf(zone); if (f >= 0) RIDE.floors[f] = null; } delete Z[zone]; }
@@ -410,7 +411,7 @@ $('where').onclick = () => { const on = !document.body.classList.contains('map')
 $('full').hidden = !document.fullscreenEnabled; $('full').onclick = () => { fold('ctl', false); document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }; addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; $('full').setAttribute('aria-pressed', on); $('full').lastChild.textContent = on ? 'Leave full screen' : 'Full screen'; });
 // no realistic picture to show here: the kitchen has new ones by day and in the first colour only (the others were made before the new cabinets), and a room showing another design has none
 const noPic = () => SPOTLIST.some(q => q.zone === here && spotNow(q) && q.rooms.includes($('place').textContent)) || PT && partHere() || $('place').textContent === 'Kitchen' && (toneN || time !== 'day') || /walk-in|passage|dressing/i.test($('place').textContent) || DESIGNS[here]?.room && design(here).n !== (DESIGNS[here].first ?? design(here).n);
-function say() { const n = busy && Math.round(done / busy * 100), w = busy && !Z[here]?.root?.parent; $('msg').textContent = w ? `Loading this room, ${n}%` : riding() ? 'The lift is moving.' : inCab(me.x, me.y) ? 'Choose a floor.' : pic ? innerWidth < innerHeight ? 'Realistic render. Turn the phone sideways to see it larger.' : 'Realistic render, a still picture from this spot.' : HINT; $('thin').hidden = !w || started < 1; $('thin').style.transform = `scaleX(${n / 100})`; $('head').classList.toggle('w', !!w); if (w && (innerWidth < 1181 || small.matches)) $('floor').textContent = `Loading, ${n}%`; else if (started) $('floor').textContent = 'Facing ' + facing(); }
+function say() { const n = busy && Math.round(done / busy * 100), q = busy && swaps && !pic, w = busy && !q && !Z[here]?.root?.parent; $('msg').textContent = w ? `Loading this room, ${n}%` : riding() ? 'The lift is moving.' : inCab(me.x, me.y) ? 'Choose a floor.' : pic ? innerWidth < innerHeight ? 'Realistic render. Turn the phone sideways to see it larger.' : 'Realistic render, a still picture from this spot.' : HINT; $('thin').hidden = !w && !q || started < 1; $('thin').style.transform = `scaleX(${Math.max(q ? .04 : 0, n / 100)})`; $('head').classList.toggle('w', !!w); if (w && (innerWidth < 1181 || small.matches)) $('floor').textContent = `Loading, ${n}%`; else if (q) $('floor').textContent = small.matches ? `Loading, ${n}%` : `Loading the new design, ${n}%`; else if (started) $('floor').textContent = 'Facing ' + facing(); }
 const storey = () => me.z > 9000 ? 3 : me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0;
 function show() {
   const name = pic || at ? group(cur) : nameHere(), like = Object.keys(VIEWS).filter(k => group(k) === name && (VIEWS[k].zone === here));
