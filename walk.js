@@ -279,20 +279,21 @@ let spotN = (() => { try { return JSON.parse(localStorage.getItem('spots')) || {
 const spotNow = q => time === 'day' && q.list.some(o => o.n === spotN[q.id]) ? spotN[q.id] : 0, spotsOf = zone => SPOTLIST.filter(q => q.zone === zone), FIXED = /^(shell|hall|floor|slide|door|ceiling|glass|closed)/;
 async function fetchSpots(zone) {      // what is chosen and not here yet
   await Promise.all(spotsOf(zone).map(async q => {
-    const n = spotNow(q); if (!n || q.part?.n === n && q.part.z === Z[zone] || q.next?.n === n) return; const d = q.list.find(o => o.n === n).dir, next = q.next = { n, env: [], wet: [] };
+    const n = spotNow(q); if (!n || q.part?.n === n && q.part.z === Z[zone] ) return; if (q.next?.n === n) return q.next.ready; const d = q.list.find(o => o.n === n).dir, next = q.next = { n, env: [], wet: [] };      // already on its way: wait for it
+    return next.ready = (async () => {
     const g = await again(() => gltf.loadAsync(d + '/room.glb' + V)), T = {}, jobs = []; next.root = g.scene; g.scene.traverse(o => { if (!o.isMesh) return; let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = o.name = p.name, base = name.replace(/\d+$/, ''); o.userData.spot = true;
       if (base === 'led') { o.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0' }); return; } if (base === 'metal') { next.env.push(o); return; }
       jobs.push((T[name] ||= again(() => img.loadAsync(`${d}/${phone ? 'phone/' : ''}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAn; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; })).then(map => {
         const wet = /^(panel|hard)7$/.test(name); if ((wet || SHINE[base]) && !o.geometry.attributes.normal) { if (o.geometry.index) o.geometry = o.geometry.toNonIndexed(); o.geometry.computeVertexNormals(); }
         o.material = wet || SHINE[base] ? new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: wet ? .3 : SHINE[base] }) : new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0 }); (wet ? next.wet : SHINE[base] ? next.env : []).push(o); })); });
-    await Promise.all(jobs); if (q.next !== next) scrap(next);
+    await Promise.all(jobs); if (q.next !== next) scrap(next); else next.done = true; })().catch(e => { if (q.next === next) q.next = null; throw e; });
   }));
 }
 function scrap(p) { p?.root?.traverse(o => { if (o.isMesh) { o.geometry.dispose(); (o.material.emissiveMap || o.material.map)?.dispose(); o.material.dispose(); } }); }
 function fitSpots(zone, always) {      // puts the chosen pieces in and takes today's out. Says whether the room was photographed again for its reflections
   const z = Z[zone]; if (!z?.root) return false; const L = spotsOf(zone); let changed = false;
-  for (const q of L) { const n = spotNow(q); if (q.next && q.next.n !== n) { scrap(q.next); q.next = null; } if (q.part && (q.part.n !== n || q.part.z !== z)) { const p = q.part; if (p.z === z) { z.root.remove(p.root); z.env = z.env.filter(o => !p.env.includes(o)); if (z.wet) z.wet = z.wet.filter(o => !p.wet.includes(o)); scrap(p); } q.part = null; changed = true; }
-    if (q.next && !q.part) { const p = q.part = q.next; q.next = null; p.z = z; z.root.add(p.root); z.env.push(...p.env); if (p.wet.length) (z.wet ||= []).push(...p.wet); changed = true; } }
+  for (const q of L) { const n = spotNow(q); if (q.next && q.next.n !== n) { scrap(q.next); q.next = null; } if (q.part && (q.part.z !== z || q.part.n !== n && (!n || q.next?.done))) { const p = q.part; if (p.z === z) { z.root.remove(p.root); z.env = z.env.filter(o => !p.env.includes(o)); if (z.wet) z.wet = z.wet.filter(o => !p.wet.includes(o)); scrap(p); } q.part = null; changed = true; }
+    if (q.next?.done && !q.part) { const p = q.part = q.next; q.next = null; p.z = z; z.root.add(p.root); z.env.push(...p.env); if (p.wet.length) (z.wet ||= []).push(...p.wet); changed = true; } }
   if (!changed) { if (always && z.root.parent) shoot(zone); return always && !!z.root.parent; }
   if (PT?.room === z.root) unpart(); for (const [o, I] of z.cuts || []) o.geometry.setIndex(I); for (const o of z.hid || []) o.visible = true; z.cuts = []; z.hid = []; const on = L.filter(q => q.part), hide = new Set(on.flatMap(q => q.hide || [])), boxes = on.flatMap(q => (q.cut || []).map(b => [b, q.keep && RegExp('^(' + q.keep + ')')])); z.root.updateMatrixWorld(true); const v = new THREE.Vector3(), B = new THREE.Box3();
   z.root.traverse(o => {
