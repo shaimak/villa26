@@ -278,19 +278,20 @@ function weave(m, [name, strong, KEEP]) {
 // ---------- other designs for one spot of a room (spots.json): a bathroom, one wall, the pillar, the sofas. 0 is the room as rendered. A new piece is a small model with its own pictures, by day only; where it stands, today's pieces are taken out of the room's meshes (`cut`: boxes in metres x, y, height; `hide`: whole layers)
 let spotN = (() => { try { return JSON.parse(localStorage.getItem('spots')) || {}; } catch { return {}; } })(), spotAt_ = {};
 const spotNow = q => time === 'day' && q.list.some(o => o.n === spotN[q.id]) ? spotN[q.id] : 0, spotsOf = zone => SPOTLIST.filter(q => q.zone === zone), FIXED = /^(shell|hall|floor|slide|door|ceiling|glass|closed)/;
+const SWING = new Set();      // door skins that come with a spot: each turns with its door
 async function fetchSpots(zone) {      // what is chosen and not here yet
   await Promise.all(spotsOf(zone).map(async q => {
     const n = spotNow(q); if (!n || q.part?.n === n && q.part.z === Z[zone] ) return; if (q.next?.n === n) return q.next.ready; const d = q.list.find(o => o.n === n).dir, next = q.next = { n, env: [], wet: [] };      // already on its way: wait for it
     return next.ready = count((async () => {
-    const g = await count(again(() => gltf.loadAsync(d + '/room.glb' + V))), T = {}, jobs = []; next.root = g.scene; g.scene.traverse(o => { if (!o.isMesh) return; let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = o.name = p.name, base = name.replace(/\d+$/, ''); o.userData.spot = true;
+    const g = await count(again(() => gltf.loadAsync(d + '/room.glb' + V))), T = {}, jobs = []; next.root = g.scene; g.scene.traverse(o => { if (!o.isMesh) return; let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = o.name = p.name, base = name.replace(/\d+$/, ''); o.userData.spot = true; if (base === 'leaf') (next.leaves ||= new Set()).add(p);
       if (base === 'led') { o.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0' }); return; } if (base === 'metal') { next.env.push(o); return; }
       jobs.push((T[name] ||= count(again(() => img.loadAsync(`${d}/${phone ? 'phone/' : ''}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAn; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; }))).then(map => {
         const wet = /^(panel|hard)7$/.test(name); if ((wet || SHINE[base]) && !o.geometry.attributes.normal) { if (o.geometry.index) o.geometry = o.geometry.toNonIndexed(); o.geometry.computeVertexNormals(); }
         o.material = wet || SHINE[base] ? new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: wet ? .3 : SHINE[base] }) : new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0 }); (wet ? next.wet : SHINE[base] ? next.env : []).push(o); })); });
-    await Promise.all(jobs); if (q.next !== next) scrap(next); else next.done = true; })()).catch(e => { if (q.next === next) q.next = null; throw e; });
+    await Promise.all(jobs); for (const p of next.leaves || []) { const d = doors.find(d => d.name === q.swing); if (!d) continue; const h = new THREE.Group(); h.position.copy(d.o.position); p.position.sub(d.o.position); next.root.add(h); h.add(p); h.userData.d = d; SWING.add(h); } if (q.next !== next) scrap(next); else next.done = true; })()).catch(e => { if (q.next === next) q.next = null; throw e; });
   }));
 }
-function scrap(p) { p?.root?.traverse(o => { if (o.isMesh) { o.geometry.dispose(); (o.material.emissiveMap || o.material.map)?.dispose(); o.material.dispose(); } }); }
+function scrap(p) { p?.root?.traverse(o => { SWING.delete(o); if (o.isMesh) { o.geometry.dispose(); (o.material.emissiveMap || o.material.map)?.dispose(); o.material.dispose(); } }); }
 function fitSpots(zone, always) {      // puts the chosen pieces in and takes today's out. Says whether the room was photographed again for its reflections
   const z = Z[zone]; if (!z?.root) return false; const L = spotsOf(zone); let changed = false;
   for (const q of L) { const n = spotNow(q); if (q.next && q.next.n !== n) { scrap(q.next); q.next = null; } if (q.part && (q.part.z !== z || q.part.n !== n && (!n || q.next?.done))) { const p = q.part; if (p.z === z) { z.root.remove(p.root); z.env = z.env.filter(o => !p.env.includes(o)); if (z.wet) z.wet = z.wet.filter(o => !p.wet.includes(o)); scrap(p); } q.part = null; changed = true; }
@@ -631,6 +632,7 @@ function frame(t) {
     const mid = (d.hinge + d.other) / 2, px = me.x / 1000, py = me.y / 1000, [gap, along] = d.axis === 'x' ? [px - d.at, py - mid] : [py - d.at, px - mid], near = Math.abs(me.z / 1000 - d.z) < 1 && Math.abs(gap) < (at ? .5 : 1.5) && Math.abs(along) < 1.1; if (near && !d.on) d.way = d.side || (gap > 0 ? -1 : 1); d.on = near;
     const aim = near ? 1.5 * d.way * Math.sign(d.other - d.hinge) * (d.axis === 'x' ? 1 : -1) : 0; d.a += (aim - d.a) * Math.min(1, dt * 5); d.o.rotation.y = d.a;
   }
+  for (const h of SWING) h.rotation.y = h.userData.d.a;
   const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / (PT ? 2.6 : 1.6)); const e = part * part * (3 - 2 * part); PT?.set(e); if (!PT) for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }
   if (pic) return; label(); drawMap(); neighbours(); if (H.k) { dim.visible = false; return drawHouse(); }
   if (riding() && RIDE.k < .002) { picker(); alone(() => { glassWall(); gl.render(scene, cam); }); return; }
