@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const $ = q => document.getElementById(q), V = (...a) => new THREE.Vector3(...a), phone = matchMedia('(max-width:760px)').matches || /Android|iPhone/.test(navigator.userAgent), small = phone;
 const Q = new URLSearchParams(location.search), VER = document.querySelector('script[src*=app]').src.split('?')[1] || '', url = u => u + (VER ? '?' + VER : '');
 const get = async (u, k = 'json') => { for (let i = 0; ; i++) try { const r = await fetch(url(u)); if (!r.ok) throw r.status; return await r[k](); } catch (e) { if (i > 2) throw e; await new Promise(q => setTimeout(q, 400 * (i + 1))); } };
@@ -63,10 +64,23 @@ async function shapes(id) {
   const raw = await get(`data/${id}.bin`, 'arrayBuffer'), b = new Uint8Array(raw)[0] === 0x1f ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : raw, n = new DataView(b).getUint32(0, true); return [JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, 4 + n];
 }
 async function lightmap(u) { const t = await tl.loadAsync(url(u)).catch(() => null); if (t) { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.channel = 1; t.anisotropy = 2; t.minFilter = THREE.LinearMipmapLinearFilter; } return t; }
+// a design of the villa page, with the pictures it has there (light and colours together, doors shut): `v` is its folder, seen from this page
+async function villa(o) {
+  const g = await new GLTFLoader().loadAsync(url(o.v + '/room.glb')), G = new THREE.Group(), list = [], T = {}; G.position.y = -o.up; G.add(g.scene);
+  await Promise.all(g.scene.children.flatMap(p => { const all = []; p.traverse(m => m.isMesh && all.push(m)); return all.map(async m => {
+    const n = p.name, b = n.replace(/\d+$/, ''); m.userData = { m: '', side: /^(floor|hall)$/.test(b) ? 'F' : b === 'ceiling' ? 'C' : '' }; if (b === 'closed') return; list.push(m); if (b === 'metal') return;
+    if (b === 'glass') { m.material = new THREE.MeshStandardMaterial({ color: '#c3d6cf', transparent: true, opacity: .13, roughness: .05, depthWrite: false }); return; }
+    if (b === 'led') { m.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0', toneMapped: false }); return; }
+    const map = await (T[n] ??= tl.loadAsync(url(`${o.v}/${small ? 'phone/' : ''}${n}.webp`)).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; })); m.material = new THREE.MeshBasicMaterial({ map, toneMapped: false, side: /^(plant|thin|curtain|glow)/.test(b) ? 2 : 0 }); }); }));
+  g.scene.children.filter(p => /^closed/.test(p.name)).forEach(p => p.visible = false);
+  if (o.door) { const [x, z0, z1, h] = o.door, d = new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, h), await material('walnutdoor', null, 'office')); d.position.set(x, h / 2 + o.up, (z0 + z1) / 2); d.rotation.y = -Math.PI / 2; d.material = new THREE.MeshBasicMaterial({ map: d.material.map, color: '#9a6844', toneMapped: false }); d.userData = { m: '', side: '' }; G.add(d); list.push(d); }      // the door belongs to the next room there
+  G.updateMatrixWorld(true);
+  return { G, list, lm: await Promise.all(Object.values(T)), h: { area: 'office', room: o.room, views: o.views, hinge: {}, boxes: {}, m: [] } };
+}
 async function load(area, k, keep) {
-  const my = ++token, id = `${area}-${k}`, bar = $('thin'), P = f => { bar.style.opacity = 1; bar.style.transform = `scaleX(${f})`; }; P(.12); ui(area, k); if (!now) $('first').style.backgroundImage = `url(${url(`data/${id}.webp`)})`; history.replaceState(null, '', '#' + id);
-  const [[h, b, o0], l0, l1] = await Promise.all([shapes(id).then(r => (P(.5), r)), lightmap(`data/${id}-out.webp`), lightmap(`data/${id}-in.webp`)]); if (my !== token) return; P(.75);
-  const G = new THREE.Group(), D = {}, list = [], mir = [];
+  const my = ++token, id = `${area}-${k}`, bar = $('thin'), P = f => { bar.style.opacity = 1; bar.style.transform = `scaleX(${f})`; }; P(.12); ui(area, k); if (!now) $('first').style.backgroundImage = `url(${url(pic(area, k))})`; history.replaceState(null, '', '#' + id);
+  const O = TEXT.areas[area].options[k - 1], file = O.file || id, W = O.v && await villa(O), [[h, b, o0], l0, l1] = W ? [[W.h], ...W.lm] : await Promise.all([shapes(file).then(r => (P(.5), r)), lightmap(`data/${file}-out.webp`), lightmap(`data/${file}-in.webp`)]); if (my !== token) { W?.lm.forEach(t => t.dispose()); return; } P(.75);
+  const G = W ? W.G : new THREE.Group(), D = {}, list = W ? W.list : [], mir = [];
   for (const [n, q] of Object.entries(h.hinge)) { const g = new THREE.Group(); g.position.set(q.at[0], 0, q.at[1]); D[n] = { g, ...q, now: 0, want: 0 }; G.add(g); }
   for (const e of h.m) {
     const A = (T, i, c) => new T(b, o0 + e.at[i], c), g = new THREE.BufferGeometry(), pos = new Float32Array(e.v * 3), p = A(Uint16Array, 0, e.v * 3), off = e.part ? D[e.part].at : [0, 0], uv = new Float32Array(e.v * 2), u = A(Uint16Array, 2, e.v * 2);
@@ -81,9 +95,9 @@ async function load(area, k, keep) {
   mirrors = []; const flat = [];                                               // mirrors that lie in one plane share a picture
   for (const m of mir) { m.updateWorldMatrix(true, false); const g = m.geometry, n = V().fromBufferAttribute(g.attributes.normal, 0).normalize(), p = V().fromBufferAttribute(g.attributes.position, 0).applyMatrix4(m.matrixWorld); g.computeBoundingBox(); const s = g.boundingBox.getSize(V()), a = Math.max(s.x, s.z) * s.y; let f = flat.find(q => q.n.dot(n) > .999 && Math.abs(q.p.clone().sub(p).dot(n)) < .012); if (!f) flat.push(f = { n, p, a: 0, m: [] }); f.a += a; f.m.push(m); m.userData.plain = m.material; }
   flat.sort((a, c) => c.a - a).slice(0, small ? 1 : 2).forEach(f => { if (f.a < .35) return; const t = rt(small ? 768 : 1280), k = new THREE.Matrix4(); f.t = t; f.k = k; f.live = f.m.map(m => mirrorMat(t, k, MATS[m.userData.m].c[0])); mirrors.push(f); });
-  const old = now; now = { G, h, area, k, id, lm: [l0, l1] }; if (!old || old.area !== area) view(first(h), true); else if (!keep) { const v = h.views.find(q => q.n === curView) || h.views[0]; view(v, true); }
+  const old = now; now = { G, h, area, k, id, lm: W ? W.lm : [l0, l1] }; if (!old || old.area !== area) view(first(h), true); else if (!keep) { const v = h.views.find(q => q.n === curView) || h.views[0]; view(v, true); }
   U.lmGain.value = l0 ? 1 : 0; if (!l0) { for (const m of meshes) if (m.material.isMeshStandardMaterial) m.material.envMapIntensity = 1; }
-  probe(); views(); P(1); bar.style.opacity = 0; opened(); dirty = 3; window.READY = id; const f = $('first'); if (f) { f.style.opacity = 0; setTimeout(() => f.remove(), 500); }
+  probe(); views(); $('open').hidden = !Object.keys(D).length; scene.background.set(W ? '#e8f0f6' : '#d9d3c9'); $('hint').textContent = `Drag to look, arrows or tap the floor to walk.${W ? '' : ' Tap a door to open it.'}`; P(1); bar.style.opacity = 0; opened(); dirty = 3; window.READY = id; const f = $('first'); if (f) { f.style.opacity = 0; setTimeout(() => f.remove(), 500); }
 }
 const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cube = new THREE.CubeCamera(.05, 30, cubeRT), pm = new THREE.PMREMGenerator(R); let envT = null;
 function probe() {                                                              // the room seen from its middle becomes the reflection; twice, so brass shows brass
@@ -194,11 +208,12 @@ const turn = d => { const a = Math.atan2(d.a[1] * d.s, d.a[0] * d.s), b = Math.a
 // ---------- words and buttons ----------
 const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e; };
 function views() { $('views').replaceChildren(...now.h.views.map(v => { const b = el('button', { type: 'button', textContent: v.n, onclick: () => view(v) }); b.setAttribute('aria-pressed', v.n === curView); return b; })); }
+const pic = (area, k) => `data/${TEXT.areas[area].options[k - 1].pic || area + '-' + k}.webp`;
 let shown = ''; function ui(area, k) {
   const A = TEXT.areas[area], O = A.options[k - 1]; $('name').textContent = `${k}. ${O.name}`; $('where').textContent = A.name;
   if (!$('areas').children.length) $('areas').append(...Object.entries(TEXT.areas).map(([id, a]) => { const b = el('button', { type: 'button', onclick: () => load(id, +(localStorage['w-' + id] || a.order[0])) }, el('span', { textContent: a.name }), el('small', { textContent: a.floor })); b.dataset.id = id; return b; }));
   for (const b of $('areas').children) { b.setAttribute('aria-pressed', b.dataset.id === area); if (b.dataset.id === area && shown !== area && small) b.scrollIntoView({ inline: 'center', block: 'nearest' }); }
-  if (shown !== area) { $('opts').replaceChildren(...A.order.map(k => { const o = A.options[k - 1], i = k - 1, p = el('i'); p.style.backgroundImage = `url(${url(`data/${area}-${i + 1}.webp`)})`; return el('button', { type: 'button', onclick: () => now?.id !== `${area}-${i + 1}` && load(area, i + 1) }, p, el('b', { textContent: `Option ${i + 1}` }), el('br'), o.name, ...(o.theme ? [el('em', { textContent: 'Matches the house' })] : [])); })); $('opts').scrollLeft = 0; } shown = area; try { localStorage['w-' + area] = k; } catch {}
+  if (shown !== area) { $('opts').replaceChildren(...A.order.map(k => { const o = A.options[k - 1], i = k - 1, p = el('i'); p.style.backgroundImage = `url(${url(pic(area, k))})`; return el('button', { type: 'button', onclick: () => now?.id !== `${area}-${i + 1}` && load(area, i + 1) }, p, el('b', { textContent: `Option ${i + 1}` }), el('br'), o.name, ...(o.theme ? [el('em', { textContent: 'Matches the house' })] : [])); })); $('opts').scrollLeft = 0; } shown = area; try { localStorage['w-' + area] = k; } catch {}
   [...$('opts').children].forEach((b, i) => { const on = A.order[i] === k; b.setAttribute('aria-pressed', on); if (on && small) $('opts').scrollTo({ left: b.offsetLeft - 60, behavior: 'smooth' }); });
   const d = el('dl'); for (const [t, w, m, link] of O.rows) { const sw = m && MATS[m] ? swatch(m) : el('i'); if (sw.tagName === 'I') sw.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v18M9 7h3v10H9"/></svg>'; const dd = el('dd'); link ? dd.append(el('a', { href: link, target: '_blank', rel: 'noopener', textContent: w })) : dd.textContent = w; d.append(el('div', {}, sw, el('div', {}, el('dt', { textContent: t }), dd))); }
   $('text').replaceChildren(el('h2', { textContent: `Option ${k}: ${O.name}` }), el('p', { textContent: O.idea }), d, el('div', { className: 'foot' }, ...[...(O.notes || []), ...(A.notes || []), ...TEXT.notes].map(n => el('p', { textContent: n }))));
