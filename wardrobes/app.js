@@ -8,7 +8,7 @@ const canvas = $('c'), R = new THREE.WebGLRenderer({ canvas, antialias: true, po
 R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1.0; R.setPixelRatio(Math.min(devicePixelRatio, small ? 2 : 1.75));
 const cam = new THREE.PerspectiveCamera(60, 1, .05, 40), scene = new THREE.Scene(); scene.background = new THREE.Color('#d9d3c9');
 const U = { room0: { value: V() }, room1: { value: V() }, probe: { value: V() }, floorTex: { value: null }, floorMat: { value: new THREE.Matrix4() }, floorOn: { value: 0 }, lmGain: { value: 1 } };
-const FLOOR = { closet: [0, 9.8], passage: [0, 6], child: [10.2, 5.4], guest: [0, 4.4], parents: [0, 0] };      // corner of the floor picture, house metres; the picture is 4.8 x 6.4 m
+const FLOOR = { closet: [0, 9.8], passage: [0, 6], child: [10.2, 5.4], guest: [0, 4.4], parents: [0, 0], office: [0, 10.6] };      // corner of the floor picture, house metres; the picture is 4.8 x 6.4 m
 const LM = 6;                                                                  // brightest value the light pictures can hold
 // Light: only the baked pictures light the matt side; the room itself, seen from its middle, gives the shine
 const envPars = THREE.ShaderChunk.envmap_physical_pars_fragment.replaceAll('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );', 'reflectVec = boxed(inverseTransformDirection( reflectVec, viewMatrix ));');
@@ -124,9 +124,9 @@ function plan() {
 }
 function doorPlan() {      // doors count where they will be, so nobody walks into a door that is opening
   const g = grid, a = g.fixed.slice(), was = [];
-  for (const n in doors) { const d = doors[n]; was.push([d, d.g.rotation.y]); d.g.rotation.y = turn(d) * ease(d.want); d.g.updateMatrixWorld(true); }
+  for (const n in doors) { const d = doors[n]; was.push([d, d.g.rotation.y, d.g.position.clone()]); pose(d, ease(d.want)); d.g.updateMatrixWorld(true); }
   for (const m of meshes) if (m.userData.part) mark(a, m);
-  for (const [d, y] of was) { d.g.rotation.y = y; d.g.updateMatrixWorld(true); }
+  for (const [d, y, p] of was) { d.g.rotation.y = y; d.g.position.copy(p); d.g.updateMatrixWorld(true); }
   const k = Math.ceil(BODY / CELL), ring = []; for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) if (i * i + j * j <= k * k) ring.push([i, j]);
   g.free.fill(1); for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) if (a[j * g.nx + i] || i === 0 || j === 0 || i === g.nx - 1 || j === g.nz - 1) for (const [p, q] of ring) { const x = i + p, z = j + q; if (x >= 0 && z >= 0 && x < g.nx && z < g.nz) g.free[z * g.nx + x] = 0; }
   g.key = Object.values(doors).map(d => d.want).join();
@@ -179,7 +179,7 @@ function draw(t) {
   if (fly) path = null; else follow(dt);
   if (keys.size) { const f = (keys.has('ArrowUp') || keys.has('w')) - (keys.has('ArrowDown') || keys.has('s')), s = (keys.has('d')) - (keys.has('a')), r = keys.has('ArrowRight') - keys.has('ArrowLeft'); fly = null; yaw -= r * dt * 1.3; go(f * dt * 1.5, s * dt * 1.3, 0); }
   if (fly) { const k = quiet ? 1 : Math.min(1, (performance.now() - fly.s) / 1100), e = ease(k), { a, b } = fly; pos.lerpVectors(a.p, b.p, e); yaw = a.y + (b.y - a.y) * e; pitch = a.t + (b.t - a.t) * e; fov = a.f + (b.f - a.f) * e; if (k === 1) fly = null; dirty = 2; }
-  for (const n in doors) { const d = doors[n]; if (d.now !== d.want) { const s = dt / .8; d.now = quiet ? d.want : d.now < d.want ? Math.min(d.want, d.now + s) : Math.max(d.want, d.now - s); d.g.rotation.y = turn(d) * ease(d.now); dirty = 2; } }
+  for (const n in doors) { const d = doors[n]; if (d.now !== d.want) { const s = dt / .8; d.now = quiet ? d.want : d.now < d.want ? Math.min(d.want, d.now + s) : Math.max(d.want, d.now - s); pose(d, ease(d.now)); dirty = 2; } }
   if (!dirty) return; dirty--;
   cam.position.copy(pos); cam.fov = vfov(fov); cam.updateProjectionMatrix(); cam.lookAt(pos.clone().add(fwd())); cam.updateMatrixWorld(); cut(false);
   U.floorOn.value = 0; for (const f of mirrors) f.m.forEach(m => { m.material = m.userData.plain; });
@@ -189,6 +189,7 @@ function draw(t) {
   U.floorTex.value = floorRT.texture; U.floorOn.value = fl ? 1 : 0; for (const f of mirrors) if (f.on) f.m.forEach((m, i) => { m.material = f.live[i]; });
   R.render(scene, cam);
 }
+const pose = (d, k) => { if (d.sl) d.g.position.set(d.at[0] + d.sl[0] * k, 0, d.at[1] + d.sl[1] * k); else d.g.rotation.y = turn(d) * k; };      // sliding doors move along the wall, the others turn on their hinge
 const turn = d => { const a = Math.atan2(d.a[1] * d.s, d.a[0] * d.s), b = Math.atan2(d.d[1], d.d[0]); let q = b - a; if (q > Math.PI) q -= 2 * Math.PI; if (q < -Math.PI) q += 2 * Math.PI; return -q * .977; };
 // ---------- words and buttons ----------
 const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e; };
