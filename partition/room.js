@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { lookKit } from '../looks.js?s=9229d215';
+import { lookKit } from '../looks.js?s=061a10b8';
 export async function start(el, state, tell = () => {}) {
   const phone = matchMedia('(max-width:900px)').matches, gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); gl.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.6 : 2)); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = .92; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; el.append(gl.domElement); gl.domElement.setAttribute('aria-label', '3D view of the sliding doors. Drag to turn.');
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, .05, 80), ctl = new OrbitControls(cam, gl.domElement); scene.background = new THREE.Color('#dfe2e0'); ctl.enableDamping = true; ctl.enablePan = false; ctl.enableZoom = false; ctl.maxPolarAngle = 1.62; gl.domElement.style.touchAction = 'pan-y';

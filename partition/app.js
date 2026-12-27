@@ -1,5 +1,5 @@
 import { PLAN, T, OPT, solve, place, sheets, four, doorHeight, stripFrom, stripHeight } from './calc.js?s=b61fbaf9';
-import { LOOKS, LEVELS, doorKg } from '../looks.js?s=9229d215';
+import { LOOKS, LEVELS, doorKg } from '../looks.js?s=061a10b8';
 const $ = id => document.getElementById(id), TC = ['#bf4319', '#0b7078', '#b98a12', '#6d3f78', '#3c5f94'], m = { ...PLAN }, mm = v => Math.round(v).toLocaleString('en-US'), me = v => (Math.round(v / 10) / 100).toFixed(2) + ' m', cm = v => Math.round(v / 10) + ' cm';
 let I = 0, k = 0, aim = 0, fin = 'woodvein', gate = true, seen = 'front', S = OPT.map(o => solve(o, m)), three = null; const o = () => OPT[I], s = () => S[I];
 const kgDoor = doorKg, doorH = () => doorHeight(m);
