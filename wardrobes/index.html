@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Villa 26 wardrobes</title>
+<meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%23bf4319' d='M5 3h10v26H5zM17 3h10v26H17z'/></svg>">
+<style>
+@font-face{font-family:Hanken;src:url(font.woff2) format('woff2');font-weight:300 500;font-display:swap}
+:root{color-scheme:light;--paper:#f3f4f3;--ink:#1d2326;--mute:#59646a;--rule:#cdd3d4;--door:#bf4319;--w:372px;--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;margin:0}html,body{height:100%}body{overflow:hidden;background:var(--paper);color:var(--ink);font:400 16px/1.42 Hanken,"Helvetica Neue",Arial,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:44px;cursor:pointer;text-align:left}button:focus-visible{outline:2px solid var(--door);outline-offset:2px}a{color:inherit}[hidden]{display:none!important}
+#stage{position:fixed;inset:0 var(--w) 0 0;background:#d9d3c9;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:0}.drag canvas{cursor:grabbing}
+#first{position:absolute;inset:-12px;background:#d9d3c9 center/cover;filter:blur(7px);transition:opacity .45s;pointer-events:none}
+#thin{position:absolute;left:0;right:0;top:0;height:3px;background:var(--door);transform-origin:0 0;transform:scaleX(0);transition:opacity .3s}
+#tag{position:absolute;left:24px;top:22px;background:var(--paper);padding:8px 14px;pointer-events:none}#tag b{display:block;font-weight:300;font-size:30px;letter-spacing:-.03em;line-height:1.1}#tag span{color:var(--mute);font-size:15px}
+#ctl{position:absolute;left:24px;bottom:calc(24px + var(--b));display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100% - 48px)}#ctl>div{display:flex;background:var(--paper);padding:0 6px}#ctl button{padding:0 13px;min-height:48px;white-space:nowrap}#ctl button:hover{background:#e2e6e6}#ctl [aria-pressed=true]{color:var(--door);font-weight:500}#open{background:var(--door)!important;color:#fff!important;font-weight:500;padding:0 20px!important}#open:hover{background:#a23512!important}
+#side{position:fixed;inset:0 0 0 auto;width:var(--w);overflow-y:auto;padding:26px 26px calc(40px + var(--b));overscroll-behavior:contain}
+h1{font-weight:300;font-size:44px;letter-spacing:-.04em;line-height:1}h1+p{color:var(--mute);margin-top:6px;font-size:15px}
+#areas{margin:20px 0 6px;border-top:1px solid var(--rule)}#areas button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:46px;border-bottom:1px solid var(--rule)}#areas button:hover{color:var(--door)}#areas [aria-pressed=true]{color:var(--door);font-weight:500}#areas small{color:var(--mute);font-size:14px;font-weight:400}
+h2{font-weight:500;font-size:17px;margin:22px 0 10px}#opts{align-items:start;display:grid;grid-template-columns:1fr 1fr;gap:10px}#opts button{display:block;line-height:1.25;font-size:15px;padding-bottom:4px}#opts i{display:block;aspect-ratio:3/2;background:#d9d3c9 center/cover;margin-bottom:7px;outline:2px solid transparent;outline-offset:2px}#opts [aria-pressed=true] i{outline-color:var(--door)}#opts [aria-pressed=true]{color:var(--door)}#opts b{font-weight:500}#opts em{display:block;font-style:normal;font-size:.86em;opacity:.72;margin-top:1px}
+#text{border-top:1px solid var(--rule);margin-top:20px;padding-top:4px}#text>p{margin-bottom:12px}dl{display:grid;gap:12px}dl>div{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start}dl canvas{position:static;width:44px;height:44px;cursor:default}dl i{width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--rule)}dl i svg{width:26px;height:26px;fill:none;stroke:#8a6a35;stroke-width:1.6}dt{color:var(--mute);font-size:14px;line-height:1.25}dd{line-height:1.3}dd a{text-underline-offset:3px;text-decoration-thickness:1px}
+.foot{color:var(--mute);font-size:14px;margin-top:18px}.foot p+p{margin-top:8px}
+#hint{position:absolute;left:28px;bottom:94px;background:var(--paper);padding:6px 12px;font-size:14px;color:var(--mute);transition:opacity .6s;pointer-events:none}#more{display:none}
+@media(max-width:1000px){:root{--w:320px}#side{padding:20px 18px 40px}}
+@media(max-width:760px){#stage{inset:0 0 auto 0;height:calc(100% - 262px - var(--b))}#side{inset:auto 0 0;width:100%;height:calc(262px + var(--b));padding:0 0 calc(24px + var(--b));transition:height .25s;background:var(--paper)}.up #side{height:82%}
+h1,h1+p,#side>h2{display:none}#areas{display:flex;overflow-x:auto;margin:0;padding:0 8px;border:0;border-bottom:1px solid var(--rule);scrollbar-width:none}#areas button{width:auto;flex:none;border:0;padding:0 10px;white-space:nowrap}#areas small{display:none}
+#opts{display:flex;overflow-x:auto;gap:10px;padding:12px 16px 4px;scrollbar-width:none}#opts button{flex:0 0 132px;font-size:14px}#more{display:flex;align-items:center;justify-content:center;width:calc(100% - 32px);margin:2px 16px 0;min-height:44px;border:1px solid var(--ink);font-weight:500}#text{border:0;margin:12px 16px 0;padding:0}#text .foot{padding-bottom:20px}
+#tag{left:12px;top:12px;padding:5px 10px}#tag b{font-size:17px;font-weight:500;letter-spacing:0}#tag span{font-size:13px}#ctl{left:10px;right:10px;bottom:10px;max-width:none;flex-wrap:nowrap;gap:6px}#views button{flex:none}#views{overflow-x:auto;scrollbar-width:none;flex:1}#ctl button{padding:0 9px;min-height:44px;font-size:14px}#open{padding:0 12px!important;flex:none}#hint{left:auto;bottom:64px;right:10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="stage"><canvas id="c" tabindex="0" aria-label="3D view of the wardrobe. Drag to look around, scroll or pinch to move, tap a door to open it."></canvas><div id="first"></div><div id="thin"></div><div id="tag"><b id="name"></b><span id="where"></span></div><p id="hint">Drag to look, arrows or tap the floor to walk. Tap a door to open it.</p>
+<div id="ctl"><button type="button" id="open" aria-pressed="false">Open a wardrobe</button><div id="views" role="group" aria-label="Views"></div></div></div>
+<main id="side"><h1>Wardrobes</h1><p><a href="../">Villa 26</a>, design options</p><div id="areas" role="group" aria-label="Rooms"></div><h2>Choose a design</h2><div id="opts" role="group" aria-label="Designs"></div><button type="button" id="more" aria-expanded="false">Laminates, handles and inside</button><section id="text" aria-live="polite"></section></main>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script type="module" src="app.js?2612271349"></script>
+</body></html>
