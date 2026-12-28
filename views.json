@@ -102,23 +102,13 @@
   "name": "Kitchen",
   "zone": "service",
   "floor": 0,
-  "at": [
-   2.2,
-   11.0,
-   -2.443,
-   -0.16
-  ]
+  "at": [3.35, 10.85, -3.02, -0.20]
  },
  "kitchen2": {
   "name": "Kitchen, ovens and fridge",
   "zone": "service",
   "floor": 0,
-  "at": [
-   5.5,
-   13.2,
-   0.663,
-   -0.16
-  ]
+  "at": [4.35, 13.70, 0.35, -0.14]
  },
  "stairs": {
   "name": "Stairs",
