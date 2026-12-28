@@ -68,7 +68,7 @@ async function lightmap(u) { const t = await tl.loadAsync(url(u)).catch(() => nu
 async function villa(o) {
   const g = await new GLTFLoader().loadAsync(url(o.v + '/room.glb')), G = new THREE.Group(), list = [], T = {}; G.position.y = -o.up; G.add(g.scene);
   await Promise.all(g.scene.children.flatMap(p => { const all = []; p.traverse(m => m.isMesh && all.push(m)); return all.map(async m => {
-    const n = p.name, b = n.replace(/\d+$/, ''); m.userData = { m: '', side: /^(floor|hall)$/.test(b) ? 'F' : b === 'ceiling' ? 'C' : '' }; if (b === 'closed') return; list.push(m); if (b === 'metal') return;
+    const n = p.name, b = n.replace(/\d+$/, ''); m.userData = { m: '', side: /^(floor|hall)$/.test(b) ? 'F' : b === 'ceiling' ? 'C' : '' }; if (b === 'closed') return; if (o.on && /^[a-z]+1[0-3]\d$/.test(n) && !o.on.includes(n.slice(-3))) { m.visible = false; return; } list.push(m); if (b === 'metal') return;
     if (b === 'glass') { m.material = new THREE.MeshStandardMaterial({ color: '#c3d6cf', transparent: true, opacity: .13, roughness: .05, depthWrite: false }); return; }
     if (b === 'led') { m.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0', toneMapped: false }); return; }
     const map = await (T[n] ??= tl.loadAsync(url(`${o.v}/${small ? 'phone/' : ''}${n}.webp`)).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; })); m.material = new THREE.MeshBasicMaterial({ map, toneMapped: false, side: /^(plant|thin|curtain|glow)/.test(b) ? 2 : 0 }); }); }));
