@@ -513,7 +513,7 @@ function partMenu() {
     + (way ? `<div class="row tops" role="group" aria-label="Above the doors"><span>Above the doors</span>${[['wall', 'Wall'], ['beam', 'Beam and panels']].map(([k, t]) => `<button type="button" data-top="${k}" aria-pressed="${partTop === k}">${t}</button>`).join('')}</div>` : '')
     + `<div class="more">${way ? `<button type="button" data-gate role="switch" aria-checked="${gateOn}"><i></i>Door by the lift</button>` : `<p><b>${PART_NOW}</b></p>`}<a href="partition/">Sizes and details</a></div>`;
   const row = T.querySelector('.looks'), on = row?.querySelector('[aria-pressed=true]'); if (row) row.scrollTop = left ?? 0; if (row && left === undefined && on.offsetTop + on.offsetHeight > row.clientHeight) row.scrollTop = on.offsetTop + on.offsetHeight - row.clientHeight + 6;
-  T.style.left = small.matches ? '' : Math.max(28, Math.min($('slides').getBoundingClientRect().left, innerWidth - 324 - T.offsetWidth)) + 'px'; return true;
+  T.style.left = small.matches ? '' : Math.max(28, Math.min($('slides').getBoundingClientRect().left, innerWidth - 240 - T.offsetWidth)) + 'px'; return true;
 }
 function slide() { sw.slides = !sw.slides; if (sw.slides && here === 'main' && me.x > 9700 && me.y > 5980 && me.y < 8000 && Math.abs(yaw) < .8) me.y = 5300; apply(); }      // stay on the living room side when the partition closes in front of you
 function shutPart(focus) { partOpen = false; $('opt').dataset.k = ''; options(); if (focus) (small.matches ? $('more') : $('slides')).focus({ preventScroll: true }); }
