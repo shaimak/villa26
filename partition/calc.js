@@ -4,9 +4,7 @@ export const T = { door: 40, pitch: 48, track: 45, high: 50, air: 15, skin: 75, 
 // tracks: the track of each door, from the lift wall to the far wall. hide: how many go behind the wall; the rest stand at the far end. row: 1 = second row behind the wall
 export const OPT = [
   { name: 'All 5 behind the wall, three tracks', short: 'Everything free', tracks: [0, 1, 2, 1, 0], hide: 5, row: [1, 1, 0, 0, 0], good: 'The best one if the wall allows it: open, the whole opening is free and no door is left standing.', bad: 'The hidden doors need almost the whole wall beside the lift, so measure that wall first.' },
-  { name: '3 + 2 on three tracks', short: '3 hide, 2 stay', tracks: [0, 1, 2, 1, 0], hide: 3, row: [0, 0, 0], good: 'The hidden doors need only 1.2 m of wall, so it fits easily.', bad: 'Two doors stay at the far end, one behind the other.' },
-  { name: '3 + 2 on two tracks', short: '3 hide, 2 stay', tracks: [0, 1, 0, 1, 0], hide: 3, row: [1, 0, 0], good: 'The thinnest one with overlapping doors. The new wall comes 5 cm less forward.', bad: 'Needs almost the whole wall beside the lift, and two doors stay at the far end.' },
-  { name: 'One track', short: '2 hide, 3 are fixed', tracks: [0, 0, 0, 0, 0], hide: 2, row: [1, 0], good: 'Thinnest and simplest. The doors meet edge to edge like one flat wall.', bad: 'Only two doors can move away. Three are fixed, so less than half of the opening gets free. There is no overlap, so small gaps show between the doors.' }
+  { name: '3 + 2 on two tracks', short: '3 hide, 2 stay', tracks: [0, 1, 0, 1, 0], hide: 3, row: [1, 0, 0], good: 'Thinner. The new wall comes 5 cm less forward.', bad: 'Needs almost the whole wall beside the lift, and two doors stay at the far end.' }
 ];
 export const doorHeight = (m = PLAN) => Math.min(m.SHEET_H - T.trim, m.H - T.gapTop - T.beam);      // one 8 feet sheet high; m.H is floor to ceiling
 export const stripFrom = (m = PLAN) => doorHeight(m) + T.gapTop, stripHeight = (m = PLAN) => m.H - stripFrom(m);      // the ceiling comes down to here along the tracks

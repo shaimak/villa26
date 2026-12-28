@@ -1,18 +1,16 @@
 // Sliding partition between the living and the drawing room: several designs, drawn in code. Metres; x south to north, y height, z back to road
-import { LOOKS, LEVELS, lookKit } from './looks.js?s=061a10b8';
+import { LOOKS, LEVELS, lookKit } from './looks.js?s=bd4e4e59';
 const X0 = 9.95, XW = 7.35, X1 = 15.69, H = 2.43, DOWN = 2.44, TOP = 2.997, LAP = .05, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
 // tracks: which track each door hangs on. hide: how many doors go away at the wall, the others stay at the far end. deep: second row behind the wall
 const SETS = {
   stay: [      // five doors, 1.2 m wide and one 8 feet sheet high. The numbers are the same as on the partition page
-    { name: 'all 5 behind the wall, three tracks', short: 'All 5 hide', sub: '3 tracks', tracks: [0, 1, 2, 1, 0], hide: 5, deep: [1, 1, 0, 0, 0], look: 'woodvein' },
-    { name: '3 + 2 on three tracks', short: '3 hide, 2 stay', sub: '3 tracks', tracks: [0, 1, 2, 1, 0], hide: 3, deep: [0, 0, 0], look: 'woodvein' },
-    { name: '3 + 2 on two tracks', short: '3 hide, 2 stay', sub: '2 tracks', tracks: [0, 1, 0, 1, 0], hide: 3, deep: [1, 0, 0], look: 'woodvein' },
-    { name: 'one track, 3 doors fixed', short: '2 hide, 3 fixed', sub: '1 track', tracks: [0, 0, 0, 0, 0], hide: 2, deep: [1, 0], look: 'woodvein' }
+    { name: 'all 5 behind the wall, three tracks', short: 'All 5 hide', sub: '3 tracks', tracks: [0, 1, 2, 1, 0], hide: 5, deep: [1, 1, 0, 0, 0], look: 'bronzevein' },
+    { name: '3 + 2 on two tracks', short: '3 hide, 2 stay', sub: '2 tracks', tracks: [0, 1, 0, 1, 0], hide: 3, deep: [1, 0, 0], look: 'bronzevein' }
   ]
 };
 // small plan for the buttons: the lift wall, and where the doors are when open
 function icon(o) { const q = sizes({ ...o }), X = v => ((v - XW) / (X1 - XW) * 58 + 1).toFixed(1), W = (q.w / (X1 - XW) * 58 - .8).toFixed(1); return `<svg viewBox="0 0 60 18" aria-hidden="true"><path d="M1 1h18v4H1z" fill="#59646a"/>${place(q, 0).map(([x], i) => `<rect x="${X(x)}" y="${7 + o.tracks[i] * 3.6}" width="${W}" height="2.4" fill="${i < o.hide ? '#bf4319' : '#8a969b'}"/>`).join('')}</svg>`; }
-export const DESIGN_LIST = SETS.stay.map((o, i) => ({ n: i + 1, name: o.name, short: o.short, sub: o.sub, look: o.look, icon: icon(o) })), LOOK_LIST = LOOKS.map(({ id, name, level }) => ({ id, name, level: LEVELS[level] })), LOOK_FIRST = 'woodvein';
+export const DESIGN_LIST = SETS.stay.map((o, i) => ({ n: i + 1, name: o.name, short: o.short, sub: o.sub, look: o.look, icon: icon(o) })), LOOK_LIST = LOOKS.map(({ id, name, level }) => ({ id, name, level: LEVELS[level] })), LOOK_FIRST = 'bronzevein';
 export function sizes(o) {
   const T = o.tracks, n = o.doors = T.length, p = o.pitch || .048; o.hide ??= n; o.M = X0 + (o.ext || 0); o.n = Math.max(...T) + 1;
   const lap = T.slice(1).map((k, i) => k === T[i] ? 0 : LAP); const first = o.hide ? LAP : 0; o.w = (X1 - o.M + first + lap.reduce((s, v) => s + v, 0)) / n; o.closed = [o.M - first]; lap.forEach((l, i) => o.closed.push(o.closed[i] + o.w - l));

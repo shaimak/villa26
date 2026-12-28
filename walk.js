@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from './partitions.js?s=f919d05c';
+import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from './partitions.js?s=b8fa2699';
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
 let gl; try { gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { note('This browser cannot show 3D. Try Chrome or Safari on a newer device.'); throw e; }
@@ -369,7 +369,7 @@ function dropScreen(now) {
   let t0 = 0; const go = t => { const d = t0 ? Math.min(.05, (t - t0) / 1000) : 0; t0 = t; scrK = Math.max(0, Math.min(1, scrK + (scrOn ? d : -d) / 3)); set(); if (scrK !== +scrOn && z.root.parent) requestAnimationFrame(go); }; requestAnimationFrame(go);
 }
 // ---------- sliding partition: 0 is the one in the model, as rendered, and what opens first. The others are drawn in code (partitions.js), by day only, and built when somebody picks one
-const PART_ROOMS = /^(Living room|Drawing room)$/, SEEN = [[12.6, 3, 1.6], [12.4, 9.5, 1.6]]; let PT = null, partN = (() => { try { return +localStorage.getItem('partition') || 0; } catch { return 0; } })(); if (!DESIGN_LIST.some(o => o.n === partN)) partN = 0;
+const PART_ROOMS = /^(Living room|Drawing room)$/, SEEN = [[12.6, 3, 1.6], [12.4, 9.5, 1.6]]; let PT = null, partN = 0;      // the Partition menu opens with the first design
 let partL = (() => { try { return localStorage.getItem('look') || ''; } catch { return ''; } })(); if (!LOOK_LIST.some(o => o.id === partL)) partL = LOOK_FIRST;      // the look of the new doors: the same one on every way of sliding
 const partShown = () => time === 'day' ? partN : 0, partHere = () => !pic && here === 'main' && PART_ROOMS.test($('place').textContent);
 function unpart() { if (!PT) return; PT.drop(); PT.rts.forEach(r => r.dispose()); PT = null; liftWall(); }      // a partition design brings the wall behind the lift forward: another design for that wall comes along as one piece
@@ -383,7 +383,7 @@ let partTop = (() => { try { return localStorage.getItem('top') === 'beam' ? 'be
 function partTopSet(t) { partTop = t; try { localStorage.setItem('top', t); } catch {} syncPart(); apply(); }
 function partGate() { gateOn = !gateOn; try { localStorage.setItem('gate', gateOn ? 1 : 0); } catch {} syncPart(); apply(); }
 function partLook(id) { partL = id; try { localStorage.setItem('look', id); } catch {} syncPart(); facePart(); apply(); }
-function partOption(n) { partN = n; try { localStorage.setItem('partition', n); } catch {} if (n && time !== 'day') setTime('day'); else syncPart(); facePart(); apply(); }
+function partOption(n) { partN = n; if (n && time !== 'day') setTime('day'); else syncPart(); facePart(); apply(); }
 function facePart() { sw.slides = true; settle = [Math.atan2(me.x - 12820, me.y - 5850), -.05]; }      // whoever picks doors wants to see them: they close and you turn to them
 const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
 async function sharp(zone, big) {                                                   // swap pictures one by one so walking stays smooth
@@ -508,7 +508,7 @@ function partMenu() {
   const T = $('opt'), p = $('place').textContent, now = partShown(); if (partOpen && (partOpen !== p || !partWays())) { partOpen = false; T.dataset.k = ''; } if (!partOpen) return false;
   const key = ['part', p, now, partL, gateOn, partTop, sw.slides, small.matches, innerWidth].join(), way = DESIGN_LIST.find(o => o.n === now); $('des').setAttribute('aria-expanded', false); T.hidden = false; T.sets = null; if (T.dataset.k === key) return true; T.dataset.k = key; was = '';
   const left = T.querySelector('.looks')?.scrollTop, name = LOOK_LIST.find(o => o.id === partL).name; T.classList.add('part');
-  T.innerHTML = `<div class="row"><button type="button" data-shut>${sw.slides ? 'Open' : 'Close'} doors</button>${[{ n: 0, name: PART_NOW }, ...DESIGN_LIST].map(o => `<button type="button" data-p="${o.n}" aria-pressed="${o.n === now}" aria-label="${o.n ? 'Partition ' + o.n + ': ' : 'Original: '}${o.name}" title="${o.name}">${o.n || 'Original'}</button>`).join('')}</div>${way ? `<p><b>${name}</b>, ${way.short.toLowerCase()}, ${way.sub}</p>` : ''}`
+  T.innerHTML = `<div class="row"><button type="button" data-shut>${sw.slides ? 'Open' : 'Close'} doors</button>${DESIGN_LIST.map(o => `<button type="button" data-p="${o.n}" aria-pressed="${o.n === now}" aria-label="Partition ${o.n}: ${o.name}" title="${o.name}">${o.n}. ${o.short}</button>`).join('')}</div>${way ? `<p><b>${name}</b>, ${way.short.toLowerCase()}, ${way.sub}</p>` : ''}`
     + (way ? `<div class="looks">${[...new Set(LOOK_LIST.map(o => o.level))].reverse().flatMap(v => LOOK_LIST.filter(o => o.level === v)).map(o => `<button type="button" data-l="${o.id}" aria-label="${o.name}" title="${o.name}" aria-pressed="${o.id === partL}"><img src="partition/looks/${o.id}.webp" width="900" height="600" loading="lazy" alt=""></button>`).join('')}</div>` : '')
     + (way ? `<div class="row tops" role="group" aria-label="Above the doors"><span>Above the doors</span>${[['wall', 'Wall'], ['beam', 'Beam and panels']].map(([k, t]) => `<button type="button" data-top="${k}" aria-pressed="${partTop === k}">${t}</button>`).join('')}</div>` : '')
     + `<div class="more">${way ? `<button type="button" data-gate role="switch" aria-checked="${gateOn}"><i></i>Door by the lift</button>` : `<p><b>${PART_NOW}</b></p>`}<a href="partition/">Sizes and details</a></div>`;
@@ -529,7 +529,7 @@ $('opt').onpointerdown = hold; $('opt').onclick = e => { const b_ = e.target.clo
 const over = o => { if (!o.shot) { o.shot = new Image(); o.shot.onload = () => was = ''; o.shot.src = o.plan + V; } return o.shot.naturalWidth && o.shot; };      // the small plan shows the chosen design too
 const withCar = () => RENDERS.includes(cur);      // these realistic renders exist with the car as well (tools/car-stills.py)
 if (PARK) $('cars').onclick = () => { fold('ctl', false); vehicles(!PARK.on); if (pic) show(); };
-$('cabs').onclick = cabAll; $('closed').onclick = () => { sw.closed = !sw.closed; apply(); }; $('slides').onclick = () => { if (!partWays()) return slide(); fold('ctl', false); if (partOpen) return shutPart(true); optOpen = false; partOpen = $('place').textContent; options(); $('opt').querySelector('button')?.focus({ preventScroll: true }); };
+$('cabs').onclick = cabAll; $('closed').onclick = () => { sw.closed = !sw.closed; apply(); }; $('slides').onclick = () => { if (!partWays()) return slide(); fold('ctl', false); if (partOpen) return shutPart(true); optOpen = false; partOpen = $('place').textContent; if (!partN) partOption(1); options(); $('opt').querySelector('button')?.focus({ preventScroll: true }); };
 let havePics = false; const pics = () => 'stills/' + (time === 'day' ? '' : time + '/'); function stills() { const t = time; fetch(pics() + 'blender-back.webp', { method: 'HEAD' }).then(r => { if (t !== time) return; havePics = r.ok; $('pic').hidden = !r.ok || inCab(me.x, me.y) || noPic(); if (!r.ok && pic) { pic = false; show(); } }); } stills();      // no button until the pictures of this time are rendered
 if (have.length > 1) { $('time').innerHTML = have.map(t => `<button type="button" data-t="${t}" aria-pressed="${t === time}">${SUN[t]}${TIMES[t].label}</button>`).join(''); clock(); $('time').onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t) { fold('when', false); $('now').focus({ preventScroll: true }); setTime(t); } }; $('now').onclick = () => { const on = !document.body.classList.contains('when'); if (on && small.matches) { fold('ctl', false); fold('map', false); } fold('when', on); };
   addEventListener('click', e => { if (document.body.classList.contains('when') && e.target !== gl.domElement && !$('when').contains(e.target)) fold('when', false); }); addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('when')) { fold('when', false); $('now').focus({ preventScroll: true }); } }); }      // no choice until a second time is finished

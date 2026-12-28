@@ -1,7 +1,7 @@
-import { PLAN, T, OPT, solve, place, sheets, four, doorHeight, stripFrom, stripHeight } from './calc.js?s=b61fbaf9';
-import { LOOKS, LEVELS, doorKg } from '../looks.js?s=061a10b8';
+import { PLAN, T, OPT, solve, place, sheets, four, doorHeight, stripFrom, stripHeight } from './calc.js?s=037ddcb8';
+import { LOOKS, LEVELS, doorKg } from '../looks.js?s=bd4e4e59';
 const $ = id => document.getElementById(id), TC = ['#bf4319', '#0b7078', '#b98a12', '#6d3f78', '#3c5f94'], m = { ...PLAN }, mm = v => Math.round(v).toLocaleString('en-US'), me = v => (Math.round(v / 10) / 100).toFixed(2) + ' m', cm = v => Math.round(v / 10) + ' cm';
-let I = 0, k = 0, aim = 0, fin = 'woodvein', gate = true, top = (() => { try { return localStorage.getItem('top') === 'beam' ? 'beam' : 'wall'; } catch { return 'wall'; } })(), seen = 'front', S = OPT.map(o => solve(o, m)), three = null; const o = () => OPT[I], s = () => S[I];
+let I = 0, k = 0, aim = 0, fin = 'bronzevein', gate = true, top = (() => { try { return localStorage.getItem('top') === 'beam' ? 'beam' : 'wall'; } catch { return 'wall'; } })(), seen = 'front', S = OPT.map(o => solve(o, m)), three = null; const o = () => OPT[I], s = () => S[I];
 const kgDoor = doorKg, doorH = () => doorHeight(m);
 const joint = f => { const a = LOOKS.find(l => l.id === f), w = s().w; return w > a.w ? 'Yes, the door is wider than the sheet' : doorH() > a.h ? 'Yes, a bar at ' + me(a.h) : 'No, one piece'; };
 
@@ -14,7 +14,7 @@ OPT.forEach((q, i) => btn('pick', i, `<b>${i + 1}</b><span>${q.name}<small>${q.s
 function see(v) { seen = v; press('view', v); if (v === 'lift' && !gate) { gate = true; swing(); } three?.look(v); }
 function swing() { $('gate').setAttribute('aria-checked', gate); three?.build(); }
 $('gate').onclick = () => { gate = !gate; swing(); }; $('golift').onclick = () => { aim = 0; run(); see('lift'); $('stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'center' }); };
-const ORDER = LEVELS.map((_, i) => LEVELS.length - 1 - i);
+const ORDER = LEVELS.map((_, i) => LEVELS.length - 1 - i).filter(l => LOOKS.some(a => a.level === l));
 for (const a of ORDER.flatMap(l => LOOKS.filter(a => a.level === l))) btn('fin', a.id, `<img src="looks/${a.id}.webp" width="900" height="600" alt=""><small>${LEVELS[a.level]}</small>${a.name}`, () => setFin(a.id));
 function setFin(f) { fin = f; press('fin', f); for (const c of $('cards').querySelectorAll('article')) c.className = c.querySelector('button').dataset.k === f ? 'on' : ''; facts(); table(); cut(); three?.build(); }
 for (const [id, key] of [['iw', 'W'], ['ih', 'H'], ['il', 'LAP']]) { $(id).value = m[key]; $(id).oninput = e => { const v = +e.target.value, ok = v >= +e.target.min && v <= +e.target.max; e.target.setAttribute('aria-invalid', !ok); $('owns').textContent = ok ? '' : `Please type a number from ${mm(+e.target.min)} to ${mm(+e.target.max)}.`; if (ok) { m[key] = v; S = OPT.map(q => solve(q, m)); all(); } }; }
@@ -73,4 +73,4 @@ function moved() { $('slide').value = Math.round(k * 100); press('move', aim); d
 let going = 0; function run() { if (going) return; going = 1; let last = performance.now(); const f = now => { const d = Math.min(.05, (now - last) / 1000) / 3; last = now; k = Math.abs(aim - k) <= d ? aim : k + Math.sign(aim - k) * d; moved(); if (k !== aim) requestAnimationFrame(f); else going = 0; }; requestAnimationFrame(f); }
 function all() { press('pick', I); press('fin', fin); facts(); plan(); table(); sheet(); section(); cards(); cut(); $('fromplan').textContent = `Opening ${mm(PLAN.W)} mm wide, full height ${mm(PLAN.H)} mm, wall beside the lift ${mm(PLAN.WALL)} mm long.${m.W !== PLAN.W || m.H !== PLAN.H || m.LAP !== PLAN.LAP ? ' You are now looking at your own numbers instead.' : ''}`; three?.build(); moved(); }
 press('view', 'front'); press('top', top); swing(); all(); new ResizeObserver(() => plan()).observe($('plan'));
-import('./room.js?s=644650a7').then(async r => { three = await r.start($('stage'), () => ({ o: o(), s: s(), m, fin, gate, top, doorH: doorH(), TC, T, pos: place(o(), s(), k), I, k, own: m.W !== PLAN.W || m.H !== PLAN.H || m.LAP !== PLAN.LAP }), t => $('note').textContent = t); $('load').remove(); window.page = { three, see, swing: v => { gate = v; swing(); }, set: (i, a, f) => { if (i !== undefined) I = i; if (f) fin = f; if (a !== undefined) k = aim = a; all(); } }; }).catch(e => { console.error(e); $('load').textContent = 'The 3D view did not load. The plan and all sizes below still work.'; });
+import('./room.js?s=e62d9412').then(async r => { three = await r.start($('stage'), () => ({ o: o(), s: s(), m, fin, gate, top, doorH: doorH(), TC, T, pos: place(o(), s(), k), I, k, own: m.W !== PLAN.W || m.H !== PLAN.H || m.LAP !== PLAN.LAP }), t => $('note').textContent = t); $('load').remove(); window.page = { three, see, swing: v => { gate = v; swing(); }, set: (i, a, f) => { if (i !== undefined) I = i; if (f) fin = f; if (a !== undefined) k = aim = a; all(); } }; }).catch(e => { console.error(e); $('load').textContent = 'The 3D view did not load. The plan and all sizes below still work.'; });
