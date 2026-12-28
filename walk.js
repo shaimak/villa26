@@ -153,6 +153,21 @@ function call(f) {      // a floor is chosen
   if (!RIDE?.ready || riding() || f === RIDE.f || !inCab(me.x, me.y)) return; fold('ctl', false); goal = null; trip = []; keys.clear(); RIDE.go = { to: f, from: RIDE.f, t: 0, turn: true }; load(['main', 'lounge', 'fun'][f]); picker();
 }
 const LIFTTIME = () => { const n = Math.abs(CAB.floors[RIDE.go.to] - CAB.floors[RIDE.go.from]); return calm ? .4 : 1.4 + n * .55; };
+// Mirrors of the dressing rooms: place in metres (x, y, height), size, which way they look. Shape and place as in Facade's pictures
+const GLASSES = CAB ? [['master', .160, 13.63, 5.19, .94, 0, 1, 0], ['child', 12.052, 5.982, 5.3525, .888, 2.865, 0, 1], ['guest', 3.5, 9.568, 8.95, .888, 2.86, 0, -1]].map(([zone, x, y, h, w, t, nx, ny]) => { const o = new THREE.Mesh(t ? new THREE.PlaneGeometry(w, t) : new THREE.CircleGeometry(w, 96), new THREE.ShaderMaterial({ uniforms: { tR: { value: looking.texture }, res: U.res }, clipping: true, vertexShader: MIRROR.vertexShader, fragmentShader: `uniform sampler2D tR; uniform vec2 res;
+#include <clipping_planes_pars_fragment>
+  void main() {
+#include <clipping_planes_fragment>
+  gl_FragColor = vec4(texture2D(tR, gl_FragCoord.xy / res).rgb * vec3(.95, .955, .95), 1.);
+#include <colorspace_fragment>
+  }` })); o.position.set(x, h, y); o.rotation.y = Math.atan2(nx, ny); o.visible = false; o.raycast = () => {}; o.name = 'roomglass'; scene.add(o); return { zone, o, nx, ny, x, y, h }; }) : [];
+function roomMirror() {
+  for (const q of GLASSES) q.o.visible = false; if (H.k || pic || RIDE.group.visible && inCab(me.x, me.y)) return;
+  const X = me.x / 1000, Y = me.y / 1000, q = GLASSES.find(q => q.zone === here && Math.abs(me.z / 1000 + 1.2 - q.h) < 1.6 && (X - q.x) * q.nx + (Y - q.y) * q.ny > .05 && Math.hypot(X - q.x, Y - q.y) < 6 && (-Math.sin(yaw) * (q.x - X) - Math.cos(yaw) * (q.y - Y)) * Math.cos(pitch) > -1); if (!q) return;
+  const W = innerWidth * gl.getPixelRatio() * (phone ? .6 : 1) | 0, T = innerHeight * gl.getPixelRatio() * (phone ? .6 : 1) | 0; if (looking.width !== W || looking.height !== T) looking.setSize(W, T);
+  root.traverse(o => { if (o.material?.userData?.h !== undefined) o.material.uniforms.on.value = 0; }); const a = q.nx ? 'x' : 'z', at_ = q.nx ? q.x : q.y; root.scale[a] = -1; root.position[a] = 2 * at_; root.updateMatrixWorld(true);
+  gl.clippingPlanes = [plane(-q.nx, 0, -q.ny, (q.nx + q.ny) * at_ - .004)]; gl.setRenderTarget(looking); gl.render(scene, cam); gl.setRenderTarget(null); gl.clippingPlanes = []; root.scale[a] = 1; root.position[a] = 0; root.updateMatrixWorld(true); q.o.visible = true;
+}
 function lift(dt) {
   if (!RIDE?.ready) return; const c = CAB.floors, g = RIDE.go, x = me.x / 1000 - CAB.landingDoors.middle, y = me.y / 1000, inn = inCab(me.x, me.y);
   if (g) { if (down?.far > 8 || keys.size) g.turn = false; if (g.turn) turn(Math.PI, -.03, dt * 2.2);
@@ -265,7 +280,7 @@ function load(zone) {
         else if (/^(panel|hard)7$/.test(name)) { if (!o.geometry.attributes.normal) { if (o.geometry.index) o.geometry = o.geometry.toNonIndexed(); o.geometry.computeVertexNormals(); } o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: .16 }); (z.wet ||= []).push(o); }      // polished bathroom marble
         else if (SHINE[base]) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }); z.env.push(o); }
         else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0, transparent: base === 'slide' || name === 'closed', opacity: base === 'slide' ? .92 : name === 'closed' ? .86 : 1 });
-        if (o.geometry.attributes._lam && LAMINATE[zone]) weave(o.material, LAMINATE[zone]);
+        if (o.geometry.attributes._lam && LAMINATE[zone]) weave(o.material, LAMINATE[zone]); else if (name === 'panel8' && DOORLAM[zone] && z.time === 'day') doorWeave(o, zone);
         z.d++; tick(-1);
       }));
       if (base === 'slide') { p.userData.i = +name.slice(5); p.visible = false; (z.slides ||= []).push(p); } if (base === 'closed') { p.visible = false; z.shut.push(p); }
@@ -279,6 +294,13 @@ function load(zone) {
 // Laminates: a rendered picture cannot hold lines a millimetre or two wide, so the pattern lies over the light as its own repeating picture (tools/laminate.py). Smaller copies for far away keep their contrast, so it still reads from across the room
 // Per area: pattern, strength, how much contrast the smaller copies keep, and a new colour (new laminate divided by the rendered one)
 const BOLD = [1, 1, .9, .7, .45, .25, .1], CALM = [1, .8, .55, .4, .3, .2, .1], LAMINATE = { service: ['lamkit', .45, CALM], master: ['lammaster', 1, [1, .6, .32, .2, .12, .08, .05]], child: ['lamchild', 1, BOLD], guest: ['lamchild', 1, BOLD] }, WEAVE = {};
+// The pressed pattern of the wardrobe doors: laid flat on every upright face of the wardrobes, size in metres per repeat
+const DOORLAM = { master: ['lammaster', .55, [1, .9, .7, .5, .35, .2, .1], .85], child: ['lamchild', .5, [1, .9, .7, .5, .35, .2, .1], .36], guest: ['lamchild', .5, [1, .9, .7, .5, .35, .2, .1], .36] };
+function doorWeave(o, zone) {
+  const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = g.attributes.position, v = [], k = DOORLAM[zone][3], q = [0, 1, 2].map(() => new THREE.Vector3()), n = new THREE.Vector3(), e = new THREE.Vector3(); o.updateWorldMatrix(true, false);
+  for (let i = 0; i < P.count; i += 3) { q.forEach((p, j) => p.fromBufferAttribute(P, i + j).applyMatrix4(o.matrixWorld)); n.crossVectors(e.subVectors(q[1], q[0]), q[2].clone().sub(q[0])).normalize(); const flat = Math.abs(n.y) > .5, l = Math.hypot(n.x, n.z) || 1; for (const p of q) v.push((p.x * n.z - p.z * n.x) / l / k, p.y / k, flat ? 0 : 1); }
+  g.setAttribute('_lam', new THREE.Float32BufferAttribute(v, 3)); o.geometry = g; weave(o.material, DOORLAM[zone]);
+}
 const PLAIN = { value: new THREE.Vector3(1, 1, 1) };
 function weave(m, [name, strong, KEEP]) {
   const u = WEAVE[name] ||= { value: Object.assign(new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1), { needsUpdate: true }) };
@@ -675,7 +697,7 @@ function frame(t) {
   if (!ready) drawn = 0; else if (drawn < 1 && (started || seen > .995)) { drawn = Math.min(1, drawn + (calm ? 1 : dt / (started ? .8 : 1.8))); if (drawn === 1 && !started) { $('wait').hidden = true; $('door').hidden = $('see').hidden = false; const to = location.hash.slice(1); if (VIEWS[to]) { begin(); view(to); } } }      // villa26/#kitchen opens in the kitchen
   if (!started) { const p = seen * .9 + shown() * .1; $('pct').textContent = Math.floor(p * 100 + 1e-6) + '%'; $('line').firstChild.style.transform = `scaleX(${p})`; }      // 100% only when the real house has replaced the drawing
   if (drawn < 1) { gl.clippingPlanes = started ? [] : [plane(0, -1, 0, .3 + seen * 12.5)]; gl.render(ink, cam); gl.clippingPlanes = []; if (!drawn) return; gl.setScissorTest(true); gl.setScissor(0, 0, innerWidth * shown(), innerHeight); }
-  dim.visible = false; glassWall(); reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); dims(); gl.render(scene, cam); gl.setScissorTest(false);
+  dim.visible = false; for (const q of GLASSES) q.o.visible = false; glassWall(); roomMirror(); reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); dims(); gl.render(scene, cam); gl.setScissorTest(false);
 }
 dock(); small.addEventListener('change', dock); load('main').then(() => CAB && cabin()).catch(e => console.error(e)); size(); view('front'); say(); gl.setAnimationLoop(frame);
 window.room = { spots: SPOTLIST, get partition() { return PT; }, partOption, partLook, partGate, partTopSet, choose, design, ink, THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, GATES, RIDE, PARK, vehicles, call, walkTo, get goal() { return goal; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
