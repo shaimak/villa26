@@ -1,6 +1,6 @@
 // Sliding partition between the living and the drawing room: several designs, drawn in code. Metres; x south to north, y height, z back to road
-import { LOOKS, LEVELS, lookKit } from './looks.js?s=975cc0fe';
-const X0 = 9.95, XW = 7.35, X1 = 15.69, H = 2.43, DOWN = 2.44, TOP = 2.997, LAP = .05, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
+import { LOOKS, LEVELS, lookKit } from './looks.js?s=c8798ba2';
+const X0 = 9.95, XW = 7.35, X1 = 15.69, H = 2.99, DOWN = 2.998, CEIL = 3.08, TOP = CEIL - .003, LAP = .05, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
 // tracks: which track each door hangs on. hide: how many doors go away at the wall, the others stay at the far end. deep: second row behind the wall
 const SETS = {
   stay: [      // five doors, 1.2 m wide and one 8 feet sheet high. The numbers are the same as on the partition page
@@ -35,7 +35,7 @@ export function partitions({ THREE, root, room, env, plain = false, aniso = 4 })
   // what hangs on and stands before the wall beside the opening comes forward with it: those triangles leave the room's mesh and get their own, with the same material
   room.updateMatrixWorld(true); const v = new THREE.Vector3(), found = []; room.traverse(o => { if (!o.isMesh || !o.geometry.index) return; const base = o.name.replace(/\d+$/, ''); if (!/^(panel|hard|strip|metal)$/.test(base) && o.material?.metalness !== 1 && !/^metal/.test(base)) return; found.push(o); });
   for (const o of found) {
-    const P = o.geometry.attributes.position, I = o.geometry.index, a = [], b = [], inn = i => { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); return v.x > 7.4 && v.x < 9.9 && v.z > 5.949 && v.z < 6.62 && v.y > -.1 && v.y < 3.02; };
+    const P = o.geometry.attributes.position, I = o.geometry.index, a = [], b = [], inn = i => { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); return v.x > 7.4 && v.x < 9.9 && v.z > 5.949 && v.z < 6.62 && v.y > -.1 && v.y < CEIL + .02; };
     for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; (t.every(inn) ? a : b).push(...t); } if (!a.length) continue;
     const g = new THREE.BufferGeometry(); for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]); g.setIndex(a); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(8.65, 1.5, 6.3), 3).applyMatrix4(o.matrixWorld.clone().invert());
     const q = new THREE.Mesh(g, o.material); q.name = o.name; o.matrixWorld.decompose(q.position, q.quaternion, q.scale); q.onBeforeRender = () => { if (q.material !== o.material) q.material = o.material; }; cut.push([o, I]); o.geometry.setIndex(b); deco.add(q);
@@ -43,15 +43,11 @@ export function partitions({ THREE, root, room, env, plain = false, aniso = 4 })
   const wipe = () => { const G = new Set(), M = new Set(); part.traverse(o => { if (o.isMesh) { G.add(o.geometry); [].concat(o.material).forEach(m => M.add(m)); o.dispose?.(); } }); G.forEach(g => g.dispose()); M.forEach(m => m.dispose()); mats.clear(); part.clear(); leaves = []; gt = null; };
   function choose(n, look, gate = true, top = 'wall') {      // look: one of LOOK_LIST; without it every way of sliding has its own. gate: with the double door in the gap beside the lift. top: what fills the height above the doors, 'wall' or 'beam'
     const o = list.find(q => q.n0 === n) || list[0], id = LOOKS.some(l => l.id === look) ? look : o.look; if (o === O && id === L && gate === gated && top === tp) return; const was = gt?.k; wipe(); gated = gate; tp = top; O = o; L = id; const wall = () => six({ color: '#e6e0d6', roughness: .95 }), th = .075;
-    if (!o.hide) ; else if (!o.lift) { box(part, wall(), XW, 0, o.face - th, o.M, 3, o.face); box(part, wall(), XW, 0, 5.951, XW + .03, 3, o.face - th); box(part, new THREE.MeshBasicMaterial({ color: '#8f8173' }), XW + .03, 0, 5.9505, X0, 3, 5.953); if (o.ext) box(part, wall(), X0, 0, 5.75, o.M, 3, 5.965); }
+    if (!o.hide) ; else if (!o.lift) { box(part, wall(), XW, 0, o.face - th, o.M, CEIL, o.face); box(part, wall(), XW, 0, 5.951, XW + .03, CEIL, o.face - th); box(part, new THREE.MeshBasicMaterial({ color: '#8f8173' }), XW + .03, 0, 5.9505, X0, CEIL, 5.953); if (o.ext) box(part, wall(), X0, 0, 5.75, o.M, CEIL, 5.965); }
     else { box(part, wall(), XW, 3, o.y(o.n - 1) - .05, 15.7, 3.105, 5.749); box(part, wall(), X0, 3, 5.75, 15.7, 3.105, 5.934); }
-    // the ceiling comes down to 2.44 m along the tracks only: a finished strip, level with the living room wall behind and with the new thin wall in front. Tracks and steel are inside
-    const line = new THREE.MeshBasicMaterial({ color: '#1a1614' }), glow = new THREE.MeshBasicMaterial({ color: '#ffe9cb' }), flat = c => new THREE.MeshBasicMaterial({ color: c }), side = flat('#bcae9f'), under = flat('#a39485'), strip = [side, side, side, under, flat('#c8bbae'), flat('#d9c6b9')], z0 = 5.751, z1 = o.face;
-    if (top !== 'beam') { box(part, strip, o.M, DOWN + .016, z0, 15.7, TOP, z1); box(part, strip, o.M, DOWN, z0 + .03, 15.7, DOWN + .016, z1 - .03); for (const [a, b] of [[z0 + .012, z0 + .03], [z1 - .03, z1 - .012]]) box(part, glow, o.M, DOWN + .008, a, 15.7, DOWN + .016, b); }
-    else {      // or a slim beam in the warm wood that carries the tracks, with fixed panels above it in the look of the doors, up to the ceiling and in line with the new thin wall. Their joints line up with the doors when shut
-      const B = DOWN + .12, wood = six({ color: '#7a6857', roughness: .55 }), brass = six({ color: '#a48a62', metalness: 1, roughness: .42 }); box(part, wood, o.M, DOWN, z0, 15.7, B, z1); for (const z of [z0, z1 - .006]) box(part, brass, o.M, DOWN - .001, z - .0005, 15.7, DOWN + .006, z + .0065);
-      const zp = z1 - .03, xs = [o.M, ...o.closed.slice(1), X1]; for (let i = 0; i < xs.length - 1; i++) { const g = new THREE.Group(); kit.draw(g, L, { w: xs[i + 1] - xs[i], y0: B, y1: TOP - .002, u0: xs[i] - X0, fixed: 1 }); g.position.set(xs[i], 0, zp); part.add(g); }
-    }
+    // the glass ends on the window line. The plain strip above it, up to the false ceiling, hides tracks and steel
+    const line = new THREE.MeshBasicMaterial({ color: '#1a1614' }), flat = c => new THREE.MeshBasicMaterial({ color: c }), side = flat('#bcae9f'), under = flat('#a39485'), strip = [side, side, side, under, flat('#c8bbae'), flat('#d9c6b9')], z0 = 5.751, z1 = o.face;
+    box(part, strip, o.M, DOWN, z0, 15.7, TOP, z1); box(part, flat('#d8cdc2'), X0, TOP, 5.752, X0 + .008, 3.502, 5.949);      // closes a small hole at the end of the wall above the doors
     for (const j of new Set(o.tracks)) box(part, line, o.M, DOWN - .001, o.y(j) - .009, 15.7, DOWN, o.y(j) + .009);
     for (let i = 0; i < o.doors; i++) { const g = new THREE.Group(); kit.draw(g, L, { w: o.w, y0: .012, y1: H, u0: o.closed[i] - X0 }); if (o.bay && i < o.doors - 1) box(g, six({ color: '#1f1a17', roughness: 1 }), o.w - .004, .012, -.008, o.w + .004, H, .008); const q = new THREE.Mesh(new THREE.PlaneGeometry(o.w, .34), new THREE.MeshBasicMaterial({ map: shade(), transparent: true, depthWrite: false })); q.rotation.x = -Math.PI / 2; q.position.set(o.w / 2, .0065, 0); g.add(q); part.add(g); leaves.push(g); }
     if (gate) {      // two hinged doors close the 1.35 m gap between the lift and the wall. They fold back flat into the passage, clear of the lift door. Whoever comes near finds them open

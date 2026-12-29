@@ -25,10 +25,10 @@ svg{display:block;width:100%;overflow:visible}svg text{font:400 14px Hanken,Aria
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script></head><body>
 <nav class="back"><a href="../">Villa 26 in 3D</a></nav><h1>Sliding partition</h1>
-<p class="lead"><span>Between the living room and the drawing room. Five sliding doors, each from one 8 x 4 feet sheet, under a lowered ceiling strip or a slim beam with fixed panels above. Two ways to slide them, on three or two tracks, and two glass looks. The final choice is still open.</span></p>
+<p class="lead"><span>Between the living room and the drawing room. Five sliding doors, up to the window line. Tracks and steel are hidden between the window line and the false ceiling. Two ways to slide them, on three or two tracks. That choice is still open.</span></p>
 <main>
 <div class="top"><div id="pick" role="group" aria-label="Ways to slide the doors"></div><div><div id="stage"><p id="load">Loading the 3D view</p><p id="note" aria-live="polite"></p></div>
-<div class="ctl"><div class="row" id="move" role="group" aria-label="Move the doors"><span>Doors</span><input type="range" id="slide" min="0" max="100" value="0" aria-label="How far the doors are open"></div><div class="row" id="view" role="group" aria-label="See it from"><span>See from</span></div><div class="row" id="top" role="group" aria-label="Above the doors"><span>Above</span></div><div class="row"><span></span><button type="button" id="gate" role="switch" aria-checked="true"><i></i>Show the door by the lift</button></div></div></div></div>
+<div class="ctl"><div class="row" id="move" role="group" aria-label="Move the doors"><span>Doors</span><input type="range" id="slide" min="0" max="100" value="0" aria-label="How far the doors are open"></div><div class="row" id="view" role="group" aria-label="See it from"><span>See from</span></div><div class="row"><span></span><button type="button" id="gate" role="switch" aria-checked="true"><i></i>Show the door by the lift</button></div></div></div></div>
 <div id="fin" role="group" aria-label="Look of the doors"></div>
 <div id="facts" aria-live="polite"></div><p id="say"></p>
 
@@ -36,32 +36,29 @@ svg{display:block;width:100%;overflow:visible}svg text{font:400 14px Hanken,Aria
 <div class="fig" id="plan"></div>
 
 <h2>Both side by side</h2><p id="allsay"></p>
-<p class="hint swipe">Swipe sideways to see all columns.</p><div class="scroll"><table id="all"><thead><tr><th>Way to slide</th><th>Each door,<br>width x height</th><th>Overlap</th><th>Free when<br>open</th><th>Tracks<br>together</th><th>Wall needed<br>to hide doors</th><th>New wall comes<br>forward</th><th>8 x 4 sheets<br>for one face</th></tr></thead><tbody></tbody></table></div>
+<p class="hint swipe">Swipe sideways to see all columns.</p><div class="scroll"><table id="all"><thead><tr><th>Way to slide</th><th>Each door,<br>width x height</th><th>Overlap</th><th>Free when<br>open</th><th>Tracks<br>together</th><th>Wall needed<br>to hide doors</th><th>New wall comes<br>forward</th><th>10 x 4 sheets<br>for one face</th></tr></thead><tbody></tbody></table></div>
 
 <h3 class="gap">Why not four doors?</h3><p id="four"></p>
 
-<h2>The height and the ceiling strip</h2><div class="two"><div class="fig" id="section"></div><div id="sectionsay" class="paras"></div></div>
+<h2>The height</h2><div class="two"><div class="fig" id="section"></div><div id="sectionsay" class="paras"></div></div>
 
-<h2>Two looks</h2><p>Both are ribbed glass in a slim frame of soft brass: one brown with a brass vein, one with thin cross lines. Tap a picture to put it on the doors.</p>
+<h2>The look</h2><p>Ribbed glass in a slim frame of soft brass, with thin cross lines.</p>
 <div id="cards"></div>
 
-<h2>How the brass vein is made</h2><div class="paras" id="vein"><p>The vein is made to order. It is a metal coloured print on the glass, or thin metal between two sheets of glass. The brown ribbed glass itself is sold ready.</p><p><b>The colour is soft brushed brass, not gold.</b> Ask for a sample first and look at it in daylight.</p><p><b>It has to lie flat.</b> There are only 8 mm between two doors that pass each other, so nothing may stand out from the glass.</p><p><b>It has to meet.</b> The drawing goes over all five doors and is repeated in the 50 mm overlaps, so the vein runs on when the doors are closed. That is exact when you stand in front of it. From the side you see a small step, because the doors stand one behind the other. Ask the glass maker to make all five from one drawing.</p></div>
-
-<h2>A door by the lift</h2><div class="two"><img src="looks/lift.webp" width="1200" height="713" loading="lazy" alt="Two narrow doors between the lift and the wall, closed, seen from the living room" style="display:block;width:100%;height:auto"><div class="paras"><p>With the partition closed, the living room is still open on one side: the 1.35 m gap between the lift and the wall. Cool air, sound and people go round there. A small double door closes it.</p><p><b>Size:</b> two hinged doors, each 648 x 2,430 mm, out of one 8 x 4 sheet cut in half. Above them a fixed part closes the rest.</p><p><b>Open:</b> both doors fold back flat into the passage. In our 3D model they stay about 2 cm clear of the lift door. That is little, so measure on site first.</p><p><b>Look:</b> the same as the partition, so both read as one wall.</p><p><button type="button" id="golift" class="link">Show it in 3D</button></p></div></div>
+<h2>A door by the lift</h2><div class="two"><img src="looks/lift.webp" width="1200" height="713" loading="lazy" alt="Two narrow doors between the lift and the wall, closed, seen from the living room" style="display:block;width:100%;height:auto"><div class="paras"><p>With the partition closed, the living room is still open on one side: the 1.35 m gap between the lift and the wall. Cool air, sound and people go round there. A small double door closes it.</p><p><b>Size:</b> two hinged doors, each 648 x 2,992 mm, out of one 10 x 4 sheet cut in half. Above them a fixed part closes the rest.</p><p><b>Open:</b> both doors fold back flat into the passage. In our 3D model they stay about 2 cm clear of the lift door. That is little, so measure on site first.</p><p><b>Look:</b> the same as the partition, so both read as one wall.</p><p><button type="button" id="golift" class="link">Show it in 3D</button></p></div></div>
 
 <h2>Put in your own measurements</h2><p>The numbers on this page come from the plan. Measure on site, type the sizes here, and everything on the page is worked out again.</p>
 <form id="own" onsubmit="return false"><label><span>Width of the opening, in mm</span><input type="number" id="iw" min="4500" max="7000" step="1" inputmode="numeric"></label><label><span>Full height from floor to ceiling, in mm</span><input type="number" id="ih" min="2100" max="3300" step="1" inputmode="numeric"></label><label><span>Overlap between doors, in mm</span><input type="number" id="il" min="20" max="80" step="1" inputmode="numeric"></label><p id="owns" class="hint" style="align-self:end"></p></form>
 
-<h2>Fitting the 8 x 4 sheet</h2><div class="two"><p id="sheetsay"></p><div class="fig" id="sheet"></div></div>
-<p class="hint">Doors up to the full height are also possible. They need a longer sheet (10 x 4 feet laminate is made, 1,220 x 3,050 mm) or a thin metal bar across the door where two pieces meet.</p>
+<h2>Fitting the 10 x 4 sheet</h2><div class="two"><p id="sheetsay"></p><div class="fig" id="sheet"></div></div>
 
 <h2>Tracks</h2><p>The doors hang from above, so there is no rail across the floor. Small guides on the floor stop the doors from swinging.</p>
 <div class="two"><div class="fig" id="cut"></div><div id="cutsay" class="paras"></div></div>
 <div class="scroll" style="margin-top:26px"><table id="kits"><thead><tr><th>Kind of track</th><th>Largest door</th><th>Heaviest door</th><th>Good to know</th></tr></thead><tbody>
-<tr><th>Single tracks, side by side</th><td data-l="Largest door">4.0 m high, 3.0 m wide</td><td data-l="Heaviest door">120 kg</td><td>Track is 45 mm wide and 50 mm high, for doors 35 to 80 mm thick. Works for both ways. One seller says doors are normally up to 2.5 m high. Ours are 2.43 m.</td></tr>
+<tr><th>Single tracks, side by side</th><td data-l="Largest door">4.0 m high, 3.0 m wide</td><td data-l="Heaviest door">120 kg</td><td>Track is 45 mm wide and 50 mm high, for doors 35 to 80 mm thick. Works for both ways. One seller says doors are normally up to 2.5 m high. Ours are 2.99 m, so ask first.</td></tr>
 <tr><th>Heavy box track</th><td data-l="Largest door">3.0 m high, 2.4 m wide</td><td data-l="Heaviest door">147 kg</td><td>For the heaviest glass or wood doors. The width of the track is not published, so ask before using it side by side.</td></tr>
 <tr><th>Rolling on a floor rail</th><td data-l="Largest door">Depends on the system</td><td data-l="Heaviest door">Depends on the system</td><td>The floor carries the weight, so less steel is needed above. But one to three grooves cross the floor, collect dust and can be felt underfoot.</td></tr></tbody></table></div>
 
 <h2>What is measured and what is not</h2>
 <ul><li><b>From the plan</b><span id="fromplan"></span></li><li><b>Worked out</b><span>Door widths, overlaps, free opening, parking space and number of sheets. They are exact only for the opening and height shown here.</span></li><li><b>Estimate</b><span>Door weights, the 75 mm for the new thin wall and the 15 mm of air beside the doors.</span></li><li><b>Not measured yet</b><span>The real width and height of the opening, the length of the wall beside the lift, whether walls and floor are straight, and what the steel can be fixed to. Measure the width and the height at three places each before ordering anything.</span></li><li><b>To ask the track fitter</b><span>How big must the steel in the strip be to carry all doors together, and what holds it? Can tracks sit 48 mm apart with the chosen doors?</span></li></ul>
-</main><script type="module" src="app.js?s=9774b69c"></script></body></html>
+</main><script type="module" src="app.js?s=95b20068"></script></body></html>

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { lookKit } from '../looks.js?s=975cc0fe';
+import { lookKit } from '../looks.js?s=c8798ba2';
 export async function start(el, state, tell = () => {}) {
   const phone = matchMedia('(max-width:900px)').matches, gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); gl.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.6 : 2)); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = .92; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; el.append(gl.domElement); gl.domElement.setAttribute('aria-label', '3D view of the sliding doors. Drag to turn.');
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, .05, 80), ctl = new OrbitControls(cam, gl.domElement); scene.background = new THREE.Color('#dfe2e0'); ctl.enableDamping = true; ctl.enablePan = false; ctl.enableZoom = false; ctl.maxPolarAngle = 1.62; gl.domElement.style.touchAction = 'pan-y';
@@ -59,6 +59,6 @@ export async function start(el, state, tell = () => {}) {
   }
   function size() { const w = el.clientWidth, h = el.clientHeight; gl.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); if (!free) look(); dirty = 3; } ctl.addEventListener('start', () => free = true); ctl.addEventListener('change', () => dirty = 2); let seen = true; new IntersectionObserver(e => { seen = e[0].isIntersecting; dirty = 3; }).observe(el);
   build(); size(); new ResizeObserver(size).observe(el); let was = false; (function loop() { requestAnimationFrame(loop); if (!seen) return; ctl.update(); if (state().own !== was) { was = state().own; look(); } if (dirty-- > 0) { if (isReal) { gl.toneMapping = THREE.NoToneMapping; R.draw(cam); return; } gl.toneMapping = THREE.ACESFilmicToneMapping; const up = cam.position.y > 3.1; for (const q of part.children) if (q.name === 'rail') q.visible = up; else if (q.name === 'strip') q.visible = !up; gl.render(scene, cam); } })();
-  import('./real.js?s=96c7f6e0').then(q => q.real({ THREE, gl, phone, aniso: an, tell: k => { if (!R && cur !== 'above' && cur !== 'tracks') tell(`Simple model. The real room is loading, ${Math.round(k * 100)}%`); }, redraw: () => dirty = 3 })).then(q => { R = q; R.build(state()); if (cur !== 'above' && cur !== 'tracks') look(); }).catch(e => { console.error(e); failed = true; tell(''); });
+  import('./real.js?s=afcd6d98').then(q => q.real({ THREE, gl, phone, aniso: an, tell: k => { if (!R && cur !== 'above' && cur !== 'tracks') tell(`Simple model. The real room is loading, ${Math.round(k * 100)}%`); }, redraw: () => dirty = 3 })).then(q => { R = q; R.build(state()); if (cur !== 'above' && cur !== 'tracks') look(); }).catch(e => { console.error(e); failed = true; tell(''); });
   return { build, move, look, get real() { return isReal; }, get R() { return R; }, get calls() { return gl.info.render.calls; } };
 }
