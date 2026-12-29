@@ -263,7 +263,7 @@ function cabWeave(o, c, size = .6) {      // the pressed pattern of the lower fr
   const g = o.geometry, P = g.attributes.position, v = [], x = Math.abs(c.face[0]) > .5; for (let i = 0; i < P.count; i++) v.push((x ? -(P.getZ(i) + o.position.z) * c.face[0] : (P.getX(i) + o.position.x) * c.face[2]) / size, 1 - (P.getY(i) + o.position.y) / size, 1); g.setAttribute('_lam', new THREE.Float32BufferAttribute(v, 3));
 }
 // ---------- pieces of one room that take turns (`turns` in options.json): layers with a number from 100 up. Office: 101 to 108 are the walls with their mouldings, 111 and 112 the ceiling, 121 and 122 the white surface on the west wall. Entertainment, option 12: 131 is the stand with the statue, 132 with the projector. Only what is shown is loaded
-let setN = (() => { try { return JSON.parse(localStorage.getItem('sets')) || {}; } catch { return {}; } })(); const setV = k => +(setN[k] || 0);
+let setN = (() => { try { return JSON.parse(localStorage.getItem('sets')) || {}; } catch { return {}; } })(); const setV = k => DESIGNS.office?.sets?.some(q => q.k === k) ? +(setN[k] || 0) : 0;      // a choice that is no longer offered does not live on in somebody's browser
 const turnOf = (zone, name) => DESIGNS[zone]?.turns && /^[a-z]+1[0-3]\d$/.test(name) ? name.slice(-3) : '', turnsOn = zone => zone === 'office' ? [String(101 + setV('metal') + 2 * setV('double') + 4 * setV('five')), setV('nine') ? '112' : '111', setV('white') ? setV('five') ? '122' : '121' : ''] : ['131', '132'];
 const skin = (base, map) => SHINE[base] ? new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }) : new THREE.MeshBasicMaterial({ map });
 async function takeTurns(zone) {
