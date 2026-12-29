@@ -1,6 +1,6 @@
 // The living and drawing room of the villa as they were rendered, with the doors built into them. Uses the villa's own files, one folder up
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { partitions } from '../partitions.js?s=b8fa2699';
+import { partitions } from '../partitions.js?s=f5059dd3';
 const TWO = /^(plant|thin|curtain|glow|trees)/, SHINE = { hard: .3, strip: .3, river: .25, stair: .2 }, BRIGHT = { led: 10, glow: 3, curtain: 2.2 }, SKIP = /^(closed|slide)/;
 export async function real({ THREE, gl, phone, aniso, tell, redraw }) {
   const scene = new THREE.Scene(), root = new THREE.Group(), env = [], live = [], pics = []; scene.add(root); scene.background = new THREE.Color('#c7d8e8'); const glb = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
