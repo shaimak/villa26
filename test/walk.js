@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from '../partitions.js?s=97b9d9cb';
-import * as L from './light.js?s=db40016c';
+import * as L from './light.js?s=26a9e576';
 const LATE = [];      // what may wait until the house stands
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
@@ -31,7 +31,7 @@ let SKY = scene.background; const PAPER = new THREE.Color('#f3f4f3');
 const cam = new THREE.PerspectiveCamera(60, 1, .05, 90), maxAn = gl.capabilities.getMaxAnisotropy();
 
 // ---------- reflections: the villa is drawn once more upside down below the floor you stand on, and polished floors show that picture, more of it the flatter you look
-const mir = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: phone ? 0 : 2 }), U = { tR: { value: mir.texture }, res: { value: new THREE.Vector2() } };
+const mir = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: pocket ? 0 : 2 }), U = { tR: { value: mir.texture }, res: { value: new THREE.Vector2() } };
 const floorMat = (map, wood, h) => new THREE.ShaderMaterial({ uniforms: { map: { value: map }, ...U, on: { value: 0 }, wood: { value: wood ? 1 : 0 } }, userData: { h },
   clipping: true, vertexShader: `varying vec2 u; varying vec3 w;
 #include <clipping_planes_pars_vertex>
@@ -113,7 +113,7 @@ function route(x, y) {
 }
 // ---------- the lift. The cabin comes to the floor you are on and its doors open as you walk up. Inside you choose a floor; while it moves only the cabin is drawn, and the next floor loads behind the shut doors
 const RIDE = CAB && { f: 0, k: 0, go: null, z: 0, group: new THREE.Group(), leaves: [], floors: CAB.floors.map(() => null) }, inCab = (x, y) => CAB && storey() < 3 && x > CAB.cabin.x[0] * 1000 - 20 && x < CAB.cabin.x[1] * 1000 + 20 && y > CAB.cabin.y[0] * 1000 - 20 && y < 4330, riding = () => !!RIDE?.go;
-const looking = CAB && new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 0 : 2 }), MIRROR = CAB && new THREE.ShaderMaterial({ uniforms: { tR: { value: looking.texture }, res: U.res, on: { value: 0 } }, clipping: true, vertexShader: `#include <clipping_planes_pars_vertex>
+const looking = CAB && new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: pocket ? 0 : 2 }), MIRROR = CAB && new THREE.ShaderMaterial({ uniforms: { tR: { value: looking.texture }, res: U.res, on: { value: 0 } }, clipping: true, vertexShader: `#include <clipping_planes_pars_vertex>
   void main() { vec4 mvPosition = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;
 #include <clipping_planes_vertex>
   }`, fragmentShader: `uniform sampler2D tR; uniform vec2 res; uniform float on;
@@ -144,7 +144,7 @@ async function cabin() {
     if (/^liftdoor/.test(name)) RIDE.leaves.push(Object.assign(p, { way: CAB.cabinDoors[name], from: p.position.x }));
     if (base === 'led' || base === 'glow' && !o.geometry.attributes.uv) { o.material = new THREE.MeshBasicMaterial({ color: '#fff4e6' }); continue; } if (base === 'metal') { const b = new THREE.Box3().setFromObject(o); if (b.min.z < CAB.mirror.y + .03 && b.max.x - b.min.x > .9) { o.material = MIRROR; o.name = 'mirror'; } else env.push(o); continue; }
     if (base === 'thin') { const N = o.geometry.attributes.normal, c = new Float32Array(N.count * 3), k = new THREE.Color(); for (let i = 0; i < N.count; i++) { const y = N.getY(i); k.set(y > .5 ? '#8b8984' : y < -.5 ? '#45433f' : Math.abs(N.getX(i)) > .5 ? '#66645f' : '#52504c').toArray(c, i * 3); } o.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3)); o.material = new THREE.MeshBasicMaterial({ vertexColors: true, side: 2 }); continue; }      // the doorway between the two pairs of doors: plain steel, the lamp that lit it was hidden
-    jobs.push((texOf[name] ||= tex('lift', name, !phone, 'day')).then(map => { if (SHINE[base]) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }); env.push(o); } else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0 }); }));
+    jobs.push((texOf[name] ||= tex('lift', name, !pocket, 'day')).then(map => { if (SHINE[base]) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }); env.push(o); } else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0 }); }));
   }
   await Promise.all(jobs); const P = CAB.panelInside, wall = (m, y, z) => { m.rotation.y = -Math.PI / 2; m.position.set(CAB.cabin.x[1] - .0145, z, y); m.name = 'leaf'; g.scene.add(m); return m; };
   wall(new THREE.Mesh(new THREE.PlaneGeometry(P.screen.y[1] - P.screen.y[0], P.screen.z[1] - P.screen.z[0]), new THREE.MeshBasicMaterial({ map: SCREENMAP })), (P.screen.y[0] + P.screen.y[1]) / 2, (P.screen.z[0] + P.screen.z[1]) / 2); SCREENMAP.colorSpace = THREE.SRGBColorSpace;
@@ -166,7 +166,7 @@ const GLASSES = CAB ? [['master', .160, 13.63, 5.19, .94, 0, 1, 0], ['child', 12
 function roomMirror() {
   for (const q of GLASSES) q.o.visible = false; if (H.k || pic || RIDE.group.visible && inCab(me.x, me.y)) return;
   const X = me.x / 1000, Y = me.y / 1000, q = GLASSES.find(q => q.zone === here && Math.abs(me.z / 1000 + 1.2 - q.h) < 1.6 && (X - q.x) * q.nx + (Y - q.y) * q.ny > .05 && Math.hypot(X - q.x, Y - q.y) < 6 && (-Math.sin(yaw) * (q.x - X) - Math.cos(yaw) * (q.y - Y)) * Math.cos(pitch) > -1); if (!q) return;
-  const W = innerWidth * gl.getPixelRatio() * (phone ? .6 : 1) | 0, T = innerHeight * gl.getPixelRatio() * (phone ? .6 : 1) | 0; if (looking.width !== W || looking.height !== T) looking.setSize(W, T);
+  const W = innerWidth * gl.getPixelRatio() * (pocket ? .6 : 1) | 0, T = innerHeight * gl.getPixelRatio() * (pocket ? .6 : 1) | 0; if (looking.width !== W || looking.height !== T) looking.setSize(W, T);
   root.traverse(o => { if (o.material?.userData?.h !== undefined) o.material.uniforms.on.value = 0; }); const a = q.nx ? 'x' : 'z', at_ = q.nx ? q.x : q.y; root.scale[a] = -1; root.position[a] = 2 * at_; root.updateMatrixWorld(true);
   gl.clippingPlanes = [plane(-q.nx, 0, -q.ny, (q.nx + q.ny) * at_ - .004)]; gl.setRenderTarget(looking); gl.render(scene, cam); gl.setRenderTarget(null); gl.clippingPlanes = []; root.scale[a] = 1; root.position[a] = 0; root.updateMatrixWorld(true); q.o.visible = true;
 }
@@ -184,7 +184,7 @@ function lift(dt) {
   for (const f in LAMPS) LAMPS[f].visible = +f === (g ? g.to : RIDE.f);
 }
 function glassWall() {      // the mirror at the back of the cabin: the view once more, turned round behind it
-  const on = RIDE?.ready && RIDE.group.visible && !H.k && (RIDE.k > 0 || inCab(me.x, me.y)) && Math.cos(yaw) * Math.cos(pitch) > -.75 && Math.abs(me.x / 1000 - CAB.landingDoors.middle) < 2.5 && me.z < 9000; if (MIRROR) MIRROR.uniforms.on.value = on ? 1 : 0; if (!on) return; const y = CAB.mirror.y, W = innerWidth * gl.getPixelRatio() * (phone ? .6 : 1) | 0, h = innerHeight * gl.getPixelRatio() * (phone ? .6 : 1) | 0; if (looking.width !== W || looking.height !== h) looking.setSize(W, h);
+  const on = RIDE?.ready && RIDE.group.visible && !H.k && (RIDE.k > 0 || inCab(me.x, me.y)) && Math.cos(yaw) * Math.cos(pitch) > -.75 && Math.abs(me.x / 1000 - CAB.landingDoors.middle) < 2.5 && me.z < 9000; if (MIRROR) MIRROR.uniforms.on.value = on ? 1 : 0; if (!on) return; const y = CAB.mirror.y, W = innerWidth * gl.getPixelRatio() * (pocket ? .6 : 1) | 0, h = innerHeight * gl.getPixelRatio() * (pocket ? .6 : 1) | 0; if (looking.width !== W || looking.height !== h) looking.setSize(W, h);
   const m = []; root.traverse(o => { if (o.name === 'mirror' && o.visible) { m.push(o); o.visible = false; } else if (o.material?.userData?.h !== undefined) o.material.uniforms.on.value = 0; }); root.scale.z = -1; root.position.z = 2 * y; root.updateMatrixWorld(true); gl.clippingPlanes = [plane(0, 0, -1, y - .004)]; gl.setRenderTarget(looking); gl.render(scene, cam); gl.setRenderTarget(null); gl.clippingPlanes = []; root.scale.z = 1; root.position.z = 0; root.updateMatrixWorld(true); m.forEach(o => o.visible = true);
 }
 function alone(f) { const o = root.children.filter(c => c !== RIDE.group && c.visible); o.forEach(c => c.visible = false); dim.visible = false; const s = scene.background; scene.background = riding() ? SHAFT : s; f(); scene.background = s; o.forEach(c => c.visible = true); }
@@ -287,7 +287,7 @@ async function setTurn(k, v) {
 }
 function load(zone) {
   if (Z[zone]) return Z[zone].ready; const z = Z[zone] = { dir: dir(zone), big: false, time, pics: [], env: [], shut: [], root: null, glb: 0, n: 0, d: 0 };
-  tick(1); z.ready = again(() => L.room(gltf, z.dir, k => { z.glb = k; if (zone === here) say(); })).then(async g => { const dj = g.doors, cj = g.cabs; z.has = new Map(); z.on = new Set();
+  tick(1); z.ready = again(() => L.room(gltf, z.dir, k => { z.glb = k; if (zone === here) say(); })).then(async g => { const dj = g.doors, cj = g.cabs; z.has = new Map(); z.on = new Set(); z.tiny = g.tiny;
     z.root = g.scene; const jobs = []; g.scene.updateMatrixWorld(true);
     const meshes = []; g.scene.traverse(o => o.isMesh && meshes.push(o)); const texOf = {};
     for (const o of meshes) {
@@ -402,7 +402,7 @@ function unpart() { if (!PT) return; PT.drop(); PT.rts.forEach(r => r.dispose())
 function liftWall() { const p = SPOTLIST.find(q => q.id === 'lift')?.part; if (p) p.root.position.z = PT ? PT.front()[3] - 5.95 : 0; }
 function syncPart() {
   const z = Z.main, n = partShown(); if (!z?.root?.parent) return; if (!n || PT?.room !== z.root) unpart(); if (!n) return;
-  if (!PT) { for (const p of z.slides || []) p.visible = false; const rts = SEEN.map(e => around(z, e)); const own = SPOTLIST.flatMap(q => q.part?.z === z ? [q.part.root] : []); own.forEach(o => z.root.remove(o)); PT = partitions({ THREE, root, room: z.root, env: rts.map(r => r.texture), plain: phone, aniso: maxAn }); own.forEach(o => z.root.add(o)); PT.room = z.root; PT.rts = rts; } PT.choose(n, partL, gateOn, partTop); PT.set(part * part * (3 - 2 * part)); liftWall();
+  if (!PT) { for (const p of z.slides || []) p.visible = false; const rts = SEEN.map(e => around(z, e)); const own = SPOTLIST.flatMap(q => q.part?.z === z ? [q.part.root] : []); own.forEach(o => z.root.remove(o)); PT = partitions({ THREE, root, room: z.root, env: rts.map(r => r.texture), plain: pocket, aniso: maxAn }); own.forEach(o => z.root.add(o)); PT.room = z.root; PT.rts = rts; } PT.choose(n, partL, gateOn, partTop); PT.set(part * part * (3 - 2 * part)); liftWall();
 }
 let gateOn = (() => { try { return localStorage.getItem('gate') !== '0'; } catch { return true; } })();      // the double door in the gap beside the lift
 const partTop = 'wall';
@@ -423,13 +423,28 @@ async function finerSpot(p, d) { p.fine = 1; for (const n of new Set(p.pics.map(
 function nextJob() {
   const up = (k, v) => { const z = Z[k]; if (!z?.root?.parent || z.time !== time) return; const f = first(z, files(z).filter(f => !z.on.has(f) && (v === 2 ? f !== 'trees' && level(z, f) < 2 : level(z, f) < 1))); return f && (() => finer(k, z, f, v)); }, bring = k => !bringing && k && (() => { bringing++; return load(k).finally(() => bringing--); });
   if (!here || !Z[here]?.root?.parent) return; const near = here === 'outside' ? ['main', 'lounge', 'service', 'fun', 'servant'] : ['outside', ...ZONES[here].near], missing = l => l.find(k => ZONES[k] && !Z[k] && !(REST[k] > performance.now())); let j;
-  if (!started && !Z.main?.root?.parent) return; if (trip.length && (j = up('main', 1))) return j; if (j = up(here, 1)) return j; if (!started && (j = up('main', 1))) return j;
+  if (!started && !Z.main?.root?.parent) return; if (pocket) return pocketJob(near, missing, bring); if (trip.length && (j = up('main', 1))) return j; if (j = up(here, 1)) return j; if (!started && (j = up('main', 1))) return j;
   if (j = bring(missing(near))) return j; for (const k of near) if (j = up(k, 1)) return j; if (H.on) for (const k in Z) if (j = up(k, 1)) return j;
-  if (pocket) { const k = started && Object.keys(ZONES).find(k => !Z[k] && !KEPT.has(dir(k))); if (k) { KEPT.add(dir(k)); return () => L.prefetch(dir(k)) || Promise.resolve(); } if (slots > 1 || navigator.connection?.saveData) return; }      // a phone has less memory: the far rooms only wait on the device, packed
   if (j = up(here, 2)) return j; for (const k in Z) if (k !== here) { const z = Z[k], f = z.root?.parent && files(z).find(f => !z.on.has(f) && level(z, f) === 2); if (f) return () => finer(k, z, f, 1); }
-  if (pocket) { const q = SPOTLIST.find(q => q.zone === here && q.part?.pics && !q.part.fine); return q && (() => finerSpot(q.part, q.list.find(o => o.n === q.part.n).dir)); }
   if (j = bring(missing(Object.keys(ZONES)))) return j; for (const k in Z) if (j = up(k, 1)) return j;
 }
+// phones: a page that takes too much memory is closed by the phone. The room you stand in (in the floor views: the outside) always gets the phone's pictures (1), all others start small (0). What is left of LIMIT goes to what you see, nearest first; what is out of sight goes back to small
+const LIMIT = 330e6, cost = (z, f, v) => { const [w, h] = L.size(`${z.dir}/phone/${f}.webp`) || [1024, 1024]; return w * h * 16 / 3 / (v ? 1 : w >= 2048 ? 9 : 4); };
+async function coarser(zone, z, f) { z.on.add(f); try { const t = asTex(await z.tiny[f]()); if (Z[zone] !== z || !z.root) return t.dispose(); swap(z, f, t); z.has.set(f, 0); } finally { z.on.delete(f); } }
+function pictures() {      // every picture in the house now: its size, whether it is in view and how far away
+  FR.setFromProjectionMatrix(FM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const out = [];
+  for (const k in Z) { const z = Z[k], l = {}; if (!z.root?.parent || z.time !== time) continue; for (const { o, file } of z.pics) { const q = l[file] ||= { k, z, f: file, v: level(z, file), on: z.on.has(file), seen: false, d: 1e9 }; if (!o.visible) continue; const b = o.userData.box_ ||= new THREE.Box3().setFromObject(o); q.seen ||= FR.intersectsBox(b); q.d = Math.min(q.d, b.distanceToPoint(cam.position)); } out.push(...Object.values(l)); }
+  return out.sort((a, b) => b.seen - a.seen || a.d - b.d);
+}
+const holds = l => l.reduce((n, q) => n + cost(q.z, q.f, q.v || q.on), 0);
+function pocketJob(near, missing, bring) {
+  const floors = H.on && !H.bye, M = floors ? 'outside' : here, P_ = pictures(), sum = holds(P_), up = q => () => finer(q.k, q.z, q.f, 1), down = q => q && (() => coarser(q.k, q.z, q.f)), spare = P_.filter(q => q.k !== M && q.v && !q.on && q.z.tiny?.[q.f]).reverse(), more = q => cost(q.z, q.f, 1) - cost(q.z, q.f, 0); let j;
+  const must = P_.find(q => q.k === M && !q.v && !q.on); if (sum + (must ? more(must) : 0) > LIMIT && spare.length) return down(spare[0]); if (must) return up(must);
+  if (!floors && (j = bring(missing(near)))) return j;
+  if (!floors || H.dist < .8) { const q = P_.find(q => q.seen && q.k !== M && !q.v && !q.on); if (q) { if (sum + more(q) <= LIMIT) return up(q); if (j = down(spare.find(s => !s.seen))) return j; } }
+  const k = started && !navigator.connection?.saveData && Object.keys(ZONES).find(k => !Z[k] && !KEPT.has(dir(k))); if (k) { KEPT.add(dir(k)); return () => L.prefetch(dir(k)) || Promise.resolve(); }      // the far rooms wait on the device, packed
+}
+if (pocket) setInterval(() => started && !document.hidden && work(), 500);      // you turned round or zoomed in
 const KEPT = new Set(); let swept = 0;
 function work() { while (slots < 4) { const j = nextJob(); if (!j) break; slots++; j().catch(e => console.warn(e)).then(() => { slots--; work(); }); } if (!slots && started && !swept++) L.sweep(); }
 function swap(z, f, t) { for (const { o, file } of z.pics) if (file === f) { const m = o.material, old = m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map; if (m.uniforms) m.uniforms.map.value = t; else if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old.dispose(); } }
@@ -478,7 +493,7 @@ function shoot(zone) {                                                          
 function around(z, e, closed) {      // closed: a room without a window, whose door belongs to the part next to it. Dark wood stands where the door is
   const out0 = closed && Z.outside?.root, back = scene.background; if (closed) { scene.background = WOOD; if (out0) out0.visible = false; }
   const live = z.env.filter(o => o.visible && (o.material.metalness > .5 || /^glass/.test(o.name))); live.forEach(o => o.visible = false); const others = root.children.filter(c => c !== z.root && c !== Z.outside?.root && c.visible); others.forEach(c => c.visible = false);
-  const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.05, 60, rt); cc.position.set(e[0], e[2], e[1]); scene.add(cc);
+  const rt = new THREE.WebGLCubeRenderTarget(pocket ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.05, 60, rt); cc.position.set(e[0], e[2], e[1]); scene.add(cc);
   dim.visible = false; const lamps = []; z.root.traverse(o => { const k = o.isMesh && BRIGHT[o.name.replace(/\d+$/, '')]; if (k && o.material.color) lamps.push([o.material.color, o.material.color.clone(), k]); }); lamps.forEach(([c, , k]) => c.multiplyScalar(k)); cc.update(gl, scene); lamps.forEach(([c, old]) => c.copy(old));   // real lamps are far brighter than a picture can hold, which is what makes metal sparkle
   const out = pm.fromCubemap(rt.texture); rt.dispose(); scene.remove(cc); others.forEach(c => c.visible = true); live.forEach(o => o.visible = true); if (closed) { scene.background = back; if (out0) out0.visible = true; }
   return out;
@@ -745,4 +760,4 @@ function frame(t) {
   dim.visible = false; for (const q of GLASSES) q.o.visible = false; glassWall(); roomMirror(); reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); dims(); gl.render(scene, cam); gl.setScissorTest(false);
 }
 dock(); small.addEventListener('change', dock); load('outside').then(() => load('main')).then(() => CAB && cabin()).catch(e => console.error(e)); size(); view('front'); say(); gl.setAnimationLoop(frame);
-window.room = { L, level, files, fine, get slots() { return slots; }, spots: SPOTLIST, get partition() { return PT; }, partOption, partLook, partGate, choose, design, ink, THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, GATES, RIDE, PARK, vehicles, call, walkTo, get goal() { return goal; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
+window.room = { L, level, files, fine, get held() { return Math.round(holds(pictures()) / 1e6); }, LIMIT, get slots() { return slots; }, spots: SPOTLIST, get partition() { return PT; }, partOption, partLook, partGate, choose, design, ink, THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, GATES, RIDE, PARK, vehicles, call, walkTo, get goal() { return goal; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
