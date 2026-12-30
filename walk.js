@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from './partitions.js?s=97b9d9cb';
+import * as L from './light.js?s=6a215e38';
+const LATE = [];      // what may wait until the house stands
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
 let gl; try { gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { note('This browser cannot show 3D. Try Chrome or Safari on a newer device.'); throw e; }
-const phone = Math.min(window.screen.width, window.screen.height) < 600;
+const phone = false, pocket = Math.min(window.screen.width, window.screen.height) < 600;
 gl.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); gl.toneMapping = THREE.NoToneMapping; document.body.prepend(gl.domElement); gl.domElement.className = 'view'; gl.domElement.setAttribute('aria-label', '3D view of Villa 26');
 const V = '?v=' + Date.parse(document.lastModified);                       // new version, new addresses: a browser never mixes old pictures with a new model
 const again = (f, n = 5) => f().catch(e => { if (n < 2) throw e; return new Promise(r => setTimeout(r, 400 * (6 - n) + Math.random() * 400)).then(() => again(f, n - 1)); });      // web servers drop a file now and then when many load at once
-const get = u => again(() => fetch(u + V).then(r => { if (!r.ok) throw Error(u); return r.json(); })), fail = e => { console.error(e); note('Something did not load. Trying again.'); };
-const [ZONES, VIEWS, DESIGNS, SPOTLIST] = await Promise.all([get('zones.json'), get('views.json'), fetch('options.json' + V).then(r => r.ok ? r.json() : {}).catch(() => ({})), fetch('spots.json' + V).then(r => r.ok ? r.json() : []).catch(() => [])]).catch(e => { fail(e); throw e; });
+const get = u => again(() => L.get(u).then(r => { if (!r.ok) throw Error(u); return r.json(); })), fail = e => { console.error(e); note('Something did not load. Trying again.'); };
+const [ZONES, VIEWS, DESIGNS, SPOTLIST] = await Promise.all([get('zones.json'), get('views.json'), L.get('options.json').then(r => r.ok ? r.json() : {}).catch(() => ({})), L.get('spots.json').then(r => r.ok ? r.json() : []).catch(() => [])]).catch(e => { fail(e); throw e; });
 const icon = p => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`, SUN = { day: icon('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5'), evening: icon('M3 18h18M7 18a5 5 0 0 1 10 0M12 6v3M4.6 10.4l2 2M19.4 10.4l-2 2M8 21.5h8'), night: icon('M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z') };
 const clock = () => { $('now').innerHTML = SUN[time] + `<span>${TIMES[time].label}</span>` + icon('M6 9.5l6 6 6-6'); $('now').setAttribute('aria-label', 'Time of day: ' + TIMES[time].label); };
 const TIMES = {      // steps: how high in the sky (sine of the angle), colour. pane: window glass seen from outside, a mirror by day and clear when the lamps are on
@@ -17,7 +19,7 @@ const TIMES = {      // steps: how high in the sky (sine of the angle), colour. 
   evening: { label: 'Evening', sky: [[0, '#b18d7d'], [.10, '#7e7f97'], [.35, '#405884'], [.8, '#213761']], glow: '#e39a5e', haze: '#7e7f97', pane: ['#56647c', .3], room: '#9a7448', out: 1.8 },
   night: { label: 'Night', sky: [[0, '#2c282c'], [.10, '#181c25'], [.35, '#0d131f'], [.8, '#080c16']], haze: '#181c25', pane: ['#3a4250', .22], room: '#7d5c37', out: 1.8 } };
 const VEHICLES = true;      // the Thar Roxx is in (owner, 26 Dec 2026); the bikes join vehicles.json when the owner likes them
-const more = Object.fromEntries(['times', 'lift/lift', ...VEHICLES ? ['vehicles/vehicles'] : []].map(k => [k, fetch(k + '.json' + V).then(r => r.ok ? r.json() : null).catch(() => null)])), have = await more.times || ['day']; let time = 'day';      // which times are finished
+const more = Object.fromEntries(['times', 'lift/lift', ...VEHICLES ? ['vehicles/vehicles'] : []].map(k => [k, L.get(k + '.json').then(r => r.ok ? r.json() : null).catch(() => null)])), have = await more.times || ['day']; let time = 'day';      // which times are finished
 const CAB = await more['lift/lift'];      // the lift; without its files the page works as before, with its doors shut
 const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
 const skies = {}, sky = t => skies[t] ||= (() => {              // the same above and below the horizon, so the polished floor reflects it too; in the evening a glow where the sun went down
@@ -29,7 +31,7 @@ let SKY = scene.background; const PAPER = new THREE.Color('#f3f4f3');
 const cam = new THREE.PerspectiveCamera(60, 1, .05, 90), maxAn = gl.capabilities.getMaxAnisotropy();
 
 // ---------- reflections: the villa is drawn once more upside down below the floor you stand on, and polished floors show that picture, more of it the flatter you look
-const mir = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: phone ? 0 : 2 }), U = { tR: { value: mir.texture }, res: { value: new THREE.Vector2() } };
+const mir = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: pocket ? 0 : 2 }), U = { tR: { value: mir.texture }, res: { value: new THREE.Vector2() } };
 const floorMat = (map, wood, h) => new THREE.ShaderMaterial({ uniforms: { map: { value: map }, ...U, on: { value: 0 }, wood: { value: wood ? 1 : 0 } }, userData: { h },
   clipping: true, vertexShader: `varying vec2 u; varying vec3 w;
 #include <clipping_planes_pars_vertex>
@@ -111,7 +113,7 @@ function route(x, y) {
 }
 // ---------- the lift. The cabin comes to the floor you are on and its doors open as you walk up. Inside you choose a floor; while it moves only the cabin is drawn, and the next floor loads behind the shut doors
 const RIDE = CAB && { f: 0, k: 0, go: null, z: 0, group: new THREE.Group(), leaves: [], floors: CAB.floors.map(() => null) }, inCab = (x, y) => CAB && storey() < 3 && x > CAB.cabin.x[0] * 1000 - 20 && x < CAB.cabin.x[1] * 1000 + 20 && y > CAB.cabin.y[0] * 1000 - 20 && y < 4330, riding = () => !!RIDE?.go;
-const looking = CAB && new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 0 : 2 }), MIRROR = CAB && new THREE.ShaderMaterial({ uniforms: { tR: { value: looking.texture }, res: U.res, on: { value: 0 } }, clipping: true, vertexShader: `#include <clipping_planes_pars_vertex>
+const looking = CAB && new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: pocket ? 0 : 2 }), MIRROR = CAB && new THREE.ShaderMaterial({ uniforms: { tR: { value: looking.texture }, res: U.res, on: { value: 0 } }, clipping: true, vertexShader: `#include <clipping_planes_pars_vertex>
   void main() { vec4 mvPosition = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;
 #include <clipping_planes_vertex>
   }`, fragmentShader: `uniform sampler2D tR; uniform vec2 res; uniform float on;
@@ -136,13 +138,13 @@ function landing(zone, meshes) {      // the painted lift door of a floor become
 const SHAFT = new THREE.Color('#1a1a1a'), DARK = new THREE.MeshBasicMaterial({ color: '#3c3b39' }), SCREEN = CAB && Object.assign(document.createElement('canvas'), { width: 180, height: 200 }), SCREENMAP = CAB && new THREE.CanvasTexture(SCREEN), LAMPS = {};
 function screen(txt, way = 0) { const key = txt + way; if (RIDE.shown === key) return; RIDE.shown = key; const c = SCREEN, g = c.getContext('2d'); g.fillStyle = '#0b0d10'; g.fillRect(0, 0, 180, 200); g.fillStyle = '#ffb37c'; g.font = '500 128px Hanken,Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, way ? 116 : 90, 106); if (way) { g.beginPath(); const y = 100, s = -way; g.moveTo(38, y + s * 24); g.lineTo(60, y - s * 14); g.lineTo(16, y - s * 14); g.fill(); } SCREENMAP.needsUpdate = true; }
 async function cabin() {
-  const g = await again(() => gltf.loadAsync('lift/room.glb' + V)), jobs = [], env = [], texOf = {}; g.scene.updateMatrixWorld(true); const all = []; g.scene.traverse(o => o.isMesh && all.push(o));
+  const g = await again(() => L.room(gltf, 'lift')), jobs = [], env = [], texOf = {}; g.scene.updateMatrixWorld(true); const all = []; g.scene.traverse(o => o.isMesh && all.push(o));
   for (const o of all) {
     let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = o.name = p.name, base = name.replace(/\d+$/, '');
     if (/^liftdoor/.test(name)) RIDE.leaves.push(Object.assign(p, { way: CAB.cabinDoors[name], from: p.position.x }));
     if (base === 'led' || base === 'glow' && !o.geometry.attributes.uv) { o.material = new THREE.MeshBasicMaterial({ color: '#fff4e6' }); continue; } if (base === 'metal') { const b = new THREE.Box3().setFromObject(o); if (b.min.z < CAB.mirror.y + .03 && b.max.x - b.min.x > .9) { o.material = MIRROR; o.name = 'mirror'; } else env.push(o); continue; }
     if (base === 'thin') { const N = o.geometry.attributes.normal, c = new Float32Array(N.count * 3), k = new THREE.Color(); for (let i = 0; i < N.count; i++) { const y = N.getY(i); k.set(y > .5 ? '#8b8984' : y < -.5 ? '#45433f' : Math.abs(N.getX(i)) > .5 ? '#66645f' : '#52504c').toArray(c, i * 3); } o.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3)); o.material = new THREE.MeshBasicMaterial({ vertexColors: true, side: 2 }); continue; }      // the doorway between the two pairs of doors: plain steel, the lamp that lit it was hidden
-    jobs.push((texOf[name] ||= tex('lift', name, !phone, 'day')).then(map => { if (SHINE[base]) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }); env.push(o); } else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0 }); }));
+    jobs.push((texOf[name] ||= tex('lift', name, !pocket, 'day')).then(map => { if (SHINE[base]) { o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }); env.push(o); } else o.material = new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0 }); }));
   }
   await Promise.all(jobs); const P = CAB.panelInside, wall = (m, y, z) => { m.rotation.y = -Math.PI / 2; m.position.set(CAB.cabin.x[1] - .0145, z, y); m.name = 'leaf'; g.scene.add(m); return m; };
   wall(new THREE.Mesh(new THREE.PlaneGeometry(P.screen.y[1] - P.screen.y[0], P.screen.z[1] - P.screen.z[0]), new THREE.MeshBasicMaterial({ map: SCREENMAP })), (P.screen.y[0] + P.screen.y[1]) / 2, (P.screen.z[0] + P.screen.z[1]) / 2); SCREENMAP.colorSpace = THREE.SRGBColorSpace;
@@ -164,7 +166,7 @@ const GLASSES = CAB ? [['master', .160, 13.63, 5.19, .94, 0, 1, 0], ['child', 12
 function roomMirror() {
   for (const q of GLASSES) q.o.visible = false; if (H.k || pic || RIDE.group.visible && inCab(me.x, me.y)) return;
   const X = me.x / 1000, Y = me.y / 1000, q = GLASSES.find(q => q.zone === here && Math.abs(me.z / 1000 + 1.2 - q.h) < 1.6 && (X - q.x) * q.nx + (Y - q.y) * q.ny > .05 && Math.hypot(X - q.x, Y - q.y) < 6 && (-Math.sin(yaw) * (q.x - X) - Math.cos(yaw) * (q.y - Y)) * Math.cos(pitch) > -1); if (!q) return;
-  const W = innerWidth * gl.getPixelRatio() * (phone ? .6 : 1) | 0, T = innerHeight * gl.getPixelRatio() * (phone ? .6 : 1) | 0; if (looking.width !== W || looking.height !== T) looking.setSize(W, T);
+  const W = innerWidth * gl.getPixelRatio() * (pocket ? .6 : 1) | 0, T = innerHeight * gl.getPixelRatio() * (pocket ? .6 : 1) | 0; if (looking.width !== W || looking.height !== T) looking.setSize(W, T);
   root.traverse(o => { if (o.material?.userData?.h !== undefined) o.material.uniforms.on.value = 0; }); const a = q.nx ? 'x' : 'z', at_ = q.nx ? q.x : q.y; root.scale[a] = -1; root.position[a] = 2 * at_; root.updateMatrixWorld(true);
   gl.clippingPlanes = [plane(-q.nx, 0, -q.ny, (q.nx + q.ny) * at_ - .004)]; gl.setRenderTarget(looking); gl.render(scene, cam); gl.setRenderTarget(null); gl.clippingPlanes = []; root.scale[a] = 1; root.position[a] = 0; root.updateMatrixWorld(true); q.o.visible = true;
 }
@@ -182,7 +184,7 @@ function lift(dt) {
   for (const f in LAMPS) LAMPS[f].visible = +f === (g ? g.to : RIDE.f);
 }
 function glassWall() {      // the mirror at the back of the cabin: the view once more, turned round behind it
-  const on = RIDE?.ready && RIDE.group.visible && !H.k && (RIDE.k > 0 || inCab(me.x, me.y)) && Math.cos(yaw) * Math.cos(pitch) > -.75 && Math.abs(me.x / 1000 - CAB.landingDoors.middle) < 2.5 && me.z < 9000; if (MIRROR) MIRROR.uniforms.on.value = on ? 1 : 0; if (!on) return; const y = CAB.mirror.y, W = innerWidth * gl.getPixelRatio() * (phone ? .6 : 1) | 0, h = innerHeight * gl.getPixelRatio() * (phone ? .6 : 1) | 0; if (looking.width !== W || looking.height !== h) looking.setSize(W, h);
+  const on = RIDE?.ready && RIDE.group.visible && !H.k && (RIDE.k > 0 || inCab(me.x, me.y)) && Math.cos(yaw) * Math.cos(pitch) > -.75 && Math.abs(me.x / 1000 - CAB.landingDoors.middle) < 2.5 && me.z < 9000; if (MIRROR) MIRROR.uniforms.on.value = on ? 1 : 0; if (!on) return; const y = CAB.mirror.y, W = innerWidth * gl.getPixelRatio() * (pocket ? .6 : 1) | 0, h = innerHeight * gl.getPixelRatio() * (pocket ? .6 : 1) | 0; if (looking.width !== W || looking.height !== h) looking.setSize(W, h);
   const m = []; root.traverse(o => { if (o.name === 'mirror' && o.visible) { m.push(o); o.visible = false; } else if (o.material?.userData?.h !== undefined) o.material.uniforms.on.value = 0; }); root.scale.z = -1; root.position.z = 2 * y; root.updateMatrixWorld(true); gl.clippingPlanes = [plane(0, 0, -1, y - .004)]; gl.setRenderTarget(looking); gl.render(scene, cam); gl.setRenderTarget(null); gl.clippingPlanes = []; root.scale.z = 1; root.position.z = 0; root.updateMatrixWorld(true); m.forEach(o => o.visible = true);
 }
 function alone(f) { const o = root.children.filter(c => c !== RIDE.group && c.visible); o.forEach(c => c.visible = false); dim.visible = false; const s = scene.background; scene.background = riding() ? SHAFT : s; f(); scene.background = s; o.forEach(c => c.visible = true); }
@@ -192,7 +194,7 @@ if (CAB) { $('lift').innerHTML = [2, 1, 0].map(f => `<button type="button" data-
 const FLEET = window.DecompressionStream && await more['vehicles/vehicles'] || null, PARK = FLEET && { on: false, cars: [], glow: { value: 1 }, time: '', group: new THREE.Group() }, spots = FLEET ? Object.values(FLEET) : [], RENDERS = spots.flatMap(q => q.stills || []);
 const seen_ = q => !q.times || q.times.includes(time);      // a vehicle whose evening and night are not rendered yet shows by day only
 const parked = (x, y, z) => PARK?.on && PARK.ready && z < 1500 && spots.some(q => seen_(q) && x > q.x0 - 180 && x < q.x1 + 180 && y > q.y0 - 180 && y < q.y1 + 180);
-const unzip = f => again(() => fetch(`vehicles/${f}.bin.gz${V}`).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })).then(b => new Uint8Array(b));
+const unzip = f => again(() => L.get(`vehicles/${f}.bin.gz`).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })).then(b => new Uint8Array(b));
 const sums = a => { for (let i = 1; i < a.length; i++) a[i] += a[i - 1]; return a; };
 function lit(q) {      // colour and shade come from the rendered light, reflections from the surroundings; closed-in corners reflect less
   const { opacity, n, ...o } = q; if (opacity) return new THREE.MeshStandardMaterial({ color: 0, emissive: q.color, emissiveIntensity: .25, roughness: .04, transparent: true, opacity, depthWrite: false, side: 2 });
@@ -215,7 +217,7 @@ async function fleet() {
   await tint(); PARK.group.name = 'vehicles'; root.add(PARK.group); PARK.ready = true;
 }
 async function tint() {      // the light of this time of the day
-  const t = time, cars = PARK.cars.filter(k => k.o.visible = k.s.visible = seen_(k.q)), got = await Promise.all(cars.map(k => Promise.all([unzip(`${k.name}-${t}`), again(() => img.loadAsync(`vehicles/${k.name}-shadow-${t}.webp${V}`))]))); if (t !== time) return tint();
+  const t = time, cars = PARK.cars.filter(k => k.o.visible = k.s.visible = seen_(k.q)), got = await Promise.all(cars.map(k => Promise.all([unzip(`${k.name}-${t}`), again(() => L.picture(`vehicles/${k.name}-shadow-${t}.webp`))]))); if (t !== time) return tint();
   PARK.glow.value = TIMES[t].out || 1; cars.forEach(({ q, o, s, c, M }, i) => { const [l, b] = got[i], P = q.points; for (let k = 0; k < 3; k++) { const d = sums(l.subarray(k * P, (k + 1) * P)); for (let j = 0; j < P; j++) c[j * 3 + k] = d[j]; } o.geometry.attributes.color.needsUpdate = true; const x = new THREE.Texture(b); x.flipY = false; x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = maxAn; x.needsUpdate = true; s.material.map?.dispose(); s.material.map = x; s.material.needsUpdate = true;
     if (Z.outside?.root) { const e = around(Z.outside, [q.mid[0], q.mid[2], .95]); o.userData.rt?.dispose(); o.userData.rt = e; for (const m of M) { m.envMap = e.texture; m.envMapIntensity = 1; m.needsUpdate = true; } } }); PARK.time = t;
 }
@@ -235,10 +237,11 @@ const SHINE = { hard: .3, strip: .3, river: .25, stair: .2 }, TWO = /^(plant|thi
 const chosen = (() => { try { return JSON.parse(localStorage.getItem('designs')) || {}; } catch { return {}; } })();
 // `first` is the design shown before anybody chooses; a room without a name (`room`) has no buttons: its new daylight pictures simply take over by day
 const design = zone => { const d = DESIGNS[zone]?.list; return !d ? null : d.find(o => o.n === (chosen[zone] ?? DESIGNS[zone].first) && (!o.times || o.times.includes(time))) || d.find(o => o.n === DESIGNS[zone].first && o.times?.includes(time)) || d.find(o => !o.times) || d.find(o => o.n === DESIGNS[zone].first); }, dir = zone => { const c = design(zone); return c?.times ? `${zone}/options/${c.dir || c.n}` : zone; };
-const tex = (zone, name, big, t = time) => again(() => img.loadAsync(`${Z[zone]?.dir || zone}/${t === 'day' ? '' : t + '/'}${big ? '' : 'phone/'}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
+const tex = (zone, name, big, t = time) => again(() => L.picture(`${Z[zone]?.dir || zone}/${t === 'day' ? '' : t + '/'}${big ? '' : 'phone/'}${name}.webp`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
+const asTex = (b, big) => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; }, firstTex = (z, zone, f, tiny) => { z.has.set(f, tiny ? 0 : 1); return tiny ? tiny().then(b => asTex(b)) : tex(zone, f, false, z.time); };
 let busy = 0, done = 0, swaps = 0; const count = p => { tick(1); return p.finally(() => tick(-1)); }, swapping = async p => { swaps++; say(); try { return await p; } finally { swaps--; say(); } };      // swaps: a design you chose is on its way
 const tick = n => { if (n > 0) busy += n; else done -= n; if (done >= busy) busy = done = 0; say(); };
-const share = k => { const z = Z[k]; return !z ? 0 : z.root?.parent ? 1 : .7 * z.glb + .28 * (z.n ? z.d / z.n : 0); };      // how much of a zone has arrived
+const share = k => { const z = Z[k]; return !z ? 0 : z.root?.parent ? 1 : .9 * z.glb + .08 * (z.n ? z.d / z.n : 0); };      // how much of a zone has arrived
 function lidOff(o) {      // the closed top of the store is part of the lounge and only showed as a black square on the first floor plan
   const p = new THREE.Vector3(), P = o.geometry.attributes.position, I = o.geometry.index, k = []; const top = i => { p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); return p.x > 7.4 && p.x < 9.5 && p.z < 2.4 && p.y > 5.6 && p.y < 5.85; };
   for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (!t.every(top)) k.push(...t); } o.geometry.setIndex(k);
@@ -267,11 +270,11 @@ let setN = (() => { try { return JSON.parse(localStorage.getItem('sets')) || {};
 const ceilV = () => +(setN.ceil || 0), turnOf = (zone, name) => (zone === 'main' || DESIGNS[zone]?.turns) && /^[a-z]+1[0-4]\d$/.test(name) ? name.slice(-3) : '', turnsOn = zone => zone === 'main' ? [String(141 + ceilV())] : zone === 'office' ? [String(101 + setV('metal') + 2 * setV('double') + 4 * setV('five')), setV('nine') ? '112' : '111', setV('white') ? setV('five') ? '122' : '121' : ''] : ['131', '132'];
 const skin = (base, map) => SHINE[base] ? new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: SHINE[base] }) : new THREE.MeshBasicMaterial({ map });
 async function takeTurns(zone) {
-  const z = Z[zone], on = turnsOn(zone); if (!z?.turn) return; await z.ready; const same = () => Z[zone] === z && turnsOn(zone).join() === on.join(), T = {}, want = z.turn.filter(q => on.includes(q.t) && !q.got && q.base !== 'metal'); await Promise.all(want.map(q => T[q.name] ||= tex(zone, q.name, z.big && !phone)));
+  const z = Z[zone], on = turnsOn(zone); if (!z?.turn) return; await z.ready; const same = () => Z[zone] === z && turnsOn(zone).join() === on.join(), T = {}, want = z.turn.filter(q => on.includes(q.t) && !q.got && q.base !== 'metal'); await Promise.all(want.map(q => T[q.name] ||= (z.has.set(q.name, 1), tex(zone, q.name, false))));
   if (!same()) { (await Promise.all(Object.values(T))).forEach(t => t.dispose()); return; }      // another setting was picked meanwhile
   for (const q of want) { q.o.material.dispose(); q.o.material = skin(q.base, await T[q.name]); q.got = true; z.pics.push({ o: q.o, file: q.name }); if (SHINE[q.base]) z.env.push(q.o); }
   for (const q of z.turn) { const v = on.includes(q.t); q.o.visible = v; if (v || !q.got || q.base === 'metal') continue; (q.o.material.emissiveMap || q.o.material.map)?.dispose(); q.o.material.dispose(); q.o.material = new THREE.MeshBasicMaterial(); q.got = false; z.pics = z.pics.filter(p => p.o !== q.o); z.env = z.env.filter(o => o !== q.o); }
-  z.rt?.dispose(); z.rt2?.dispose(); shoot(zone);
+  z.rt?.dispose(); z.rt2?.dispose(); shoot(zone); work();
 }
 async function setCeil(v) {
   if (ceilV() === v) return; const old = ceilV(), save = () => { try { localStorage.setItem('sets', JSON.stringify(setN)); } catch {} }; setN.ceil = v; save(); options(); freeze();
@@ -284,7 +287,7 @@ async function setTurn(k, v) {
 }
 function load(zone) {
   if (Z[zone]) return Z[zone].ready; const z = Z[zone] = { dir: dir(zone), big: false, time, pics: [], env: [], shut: [], root: null, glb: 0, n: 0, d: 0 };
-  tick(1); z.ready = Promise.all([again(() => gltf.loadAsync(z.dir + '/room.glb' + V, e => z.glb = e.total ? e.loaded / e.total : 1 - Math.exp(-e.loaded / 9e6))), get(z.dir + '/doors.json'), zone === 'service' ? get(z.dir + '/cabs.json') : []]).then(async ([g, dj, cj]) => {
+  tick(1); z.ready = again(() => L.room(gltf, z.dir, k => { z.glb = k; if (zone === here) say(); })).then(async g => { const dj = g.doors, cj = g.cabs; z.has = new Map(); z.on = new Set(); z.tiny = g.tiny;
     z.root = g.scene; const jobs = []; g.scene.updateMatrixWorld(true);
     const meshes = []; g.scene.traverse(o => o.isMesh && meshes.push(o)); const texOf = {};
     for (const o of meshes) {
@@ -295,7 +298,7 @@ function load(zone) {
       if (base === 'cabo') { const c = cj.find(c => c.n === +name.slice(4)); if (c?.face) cabWeave(o, c); }
       if (base === 'metal') { z.env.push(o); continue; }
       const file = base === 'door' ? 'doors' : base === 'slide' ? 'slides' : /^cab[a-z]$/.test(base) ? base : name;
-      z.pics.push({ o, file }); tick(1); z.n++; z.glb = 1; jobs.push((texOf[file] ||= tex(zone, file, false, z.time)).then(map => {
+      z.pics.push({ o, file }); tick(1); z.n++; z.glb = 1; jobs.push((texOf[file] ||= firstTex(z, zone, file, g.tiny[file])).then(map => {
         if (base === 'hall' || base === 'floor') { o.geometry.computeBoundingBox(); o.material = floorMat(map, base === 'floor', o.geometry.boundingBox.max.y + (o.parent?.position.y || 0) < 2.3 && zone === 'service' ? 0 : ZH(zone)); }
         else if (base === 'trees') o.material = new THREE.MeshBasicMaterial({ map, side: 2, alphaTest: .35, alphaToCoverage: true });
         else if (/^(panel|hard)7$/.test(name)) { if (!o.geometry.attributes.normal) { if (o.geometry.index) o.geometry = o.geometry.toNonIndexed(); o.geometry.computeVertexNormals(); } o.material = new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: .16 }); (z.wet ||= []).push(o); }      // polished bathroom marble
@@ -309,8 +312,8 @@ function load(zone) {
     }
     await Promise.all(jobs); if (Z[zone] === z && CAB && /^(main|lounge|fun)$/.test(zone)) landing(zone, meshes); if (Z[zone] !== z) { (await Promise.all(Object.values(texOf))).forEach(m => m.dispose()); return tick(-1); }      // left the room before it had arrived
     if (zone === 'lounge') for (const o of meshes) if (o.name === 'shell') lidOff(o);
-    await fetchSpots(zone).catch(console.error); if (cj.length) cupboards(z, cj, g.scene); root.add(g.scene); if (zone === 'outside') { sliding(g.scene); dusk(); } if (!fitSpots(zone)) shoot(zone); desk(true); dropScreen(true); if (zone === 'main' && z.time === time) syncPart(); mirror(); apply(); tick(-1); if (z.time !== time || z.dir !== dir(zone)) recolour(zone);
-  }).catch(e => { if (Z[zone] !== z) return tick(-1); if (z.root) drop(zone); else delete Z[zone]; busy = done = 0; fail(e); setTimeout(() => { if (here === zone) { here = ''; enter(zone); } }, 3000); }); return z.ready;      // room failed: start it over
+    await fetchSpots(zone).catch(console.error); if (cj.length) cupboards(z, cj, g.scene); root.add(g.scene); if (zone === 'outside') { sliding(g.scene); dusk(); } if (!fitSpots(zone)) shoot(zone); desk(true); dropScreen(true); if (zone === 'main' && z.time === time) syncPart(); mirror(); apply(); tick(-1); if (z.time !== time || z.dir !== dir(zone)) recolour(zone); work();
+  }).catch(e => { if (Z[zone] !== z) return tick(-1); if (z.root) drop(zone); else delete Z[zone]; REST[zone] = performance.now() + 6000; setTimeout(work, 6100); busy = done = 0; fail(e); setTimeout(() => { if (here === zone) { here = ''; enter(zone); } }, 3000); }); return z.ready;      // room failed: start it over
 }
 // Laminates: a rendered picture cannot hold lines a millimetre or two wide, so the pattern lies over the light as its own repeating picture (tools/laminate.py). Smaller copies for far away keep their contrast, so it still reads from across the room
 // Per area: pattern, strength, how much contrast the smaller copies keep, and a new colour (new laminate divided by the rendered one)
@@ -325,7 +328,7 @@ function doorWeave(o, zone) {
 const PLAIN = { value: new THREE.Vector3(1, 1, 1) };
 function weave(m, [name, strong, KEEP]) {
   const u = WEAVE[name] ||= { value: Object.assign(new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1), { needsUpdate: true }) };
-  if (!u.wait) (u.wait = again(() => img.loadAsync(`detail/${name}.webp${V}`))).then(b => {
+  if (!u.wait) (u.wait = (async () => { while (!fine(here)) await nap(300); return again(() => L.picture(`detail/${name}.webp`, true)); })()).then(b => {
     let n = b.width, c = Object.assign(document.createElement('canvas'), { width: n, height: n }), g = c.getContext('2d', { willReadFrequently: true }), dev0 = 0; g.drawImage(b, 0, 0); let a = Float32Array.from({ length: n * n }, ((d) => (_, i) => d[i * 4] / 127.5 - 1)(g.getImageData(0, 0, n, n).data)); const maps = [];
     for (let l = 0; ; l++) {
       const dev = Math.sqrt(a.reduce((q, x) => q + x * x, 0) / a.length) || 1; dev0 ||= dev; const k = Math.min(4, Math.max(1, dev0 * (KEEP[l] || 0) / dev)), d = new Uint8Array(n * n * 4); for (let i = 0; i < a.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = Math.max(0, Math.min(255, (a[i] * k + 1) * 127.5)); d[i * 4 + 3] = 255; } maps.push({ data: d, width: n, height: n });
@@ -343,9 +346,9 @@ async function fetchSpots(zone) {      // what is chosen and not here yet
   await Promise.all(spotsOf(zone).map(async q => {
     const n = spotNow(q); if (!n || q.part?.n === n && q.part.z === Z[zone] ) return; if (q.next?.n === n) return q.next.ready; const d = q.list.find(o => o.n === n).dir, next = q.next = { n, env: [], wet: [] };      // already on its way: wait for it
     return next.ready = count((async () => {
-    const g = await count(again(() => gltf.loadAsync(d + '/room.glb' + V))), T = {}, jobs = []; next.root = g.scene; g.scene.traverse(o => { if (!o.isMesh) return; let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = o.name = p.name, base = name.replace(/\d+$/, ''); o.userData.spot = true; if (base === 'leaf') (next.leaves ||= new Set()).add(p);
-      if (base === 'led') { o.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0' }); return; } if (base === 'metal') { next.env.push(o); return; }
-      jobs.push((T[name] ||= count(again(() => img.loadAsync(`${d}/${phone ? 'phone/' : ''}${name}.webp${V}`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAn; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; }))).then(map => {
+    const g = await count(again(() => L.room(gltf, d))), T = {}, jobs = []; next.root = g.scene; g.scene.traverse(o => { if (!o.isMesh) return; let p = o; while (p.parent && p.parent !== g.scene) p = p.parent; const name = o.name = p.name, base = name.replace(/\d+$/, ''); o.userData.spot = true; if (base === 'leaf') (next.leaves ||= new Set()).add(p);
+      if (base === 'led') { o.material = new THREE.MeshBasicMaterial({ color: '#ffe9d0' }); return; } if (base === 'metal') { next.env.push(o); return; } (next.pics ||= []).push([o, name]);
+      jobs.push((T[name] ||= count(again(() => L.picture(`${d}/${pocket ? 'phone/' : ''}${name}.webp`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAn; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; }))).then(map => {
         const wet = /^(panel|hard)7$/.test(name); if ((wet || SHINE[base]) && !o.geometry.attributes.normal) { if (o.geometry.index) o.geometry = o.geometry.toNonIndexed(); o.geometry.computeVertexNormals(); }
         o.material = wet || SHINE[base] ? new THREE.MeshStandardMaterial({ color: 0, emissive: '#fff', emissiveMap: map, roughness: wet ? .3 : SHINE[base] }) : new THREE.MeshBasicMaterial({ map, side: TWO.test(base) ? 2 : 0 }); (wet ? next.wet : SHINE[base] ? next.env : []).push(o); })); });
     await Promise.all(jobs); for (const p of next.leaves || []) { const d = doors.find(d => d.name === q.swing); if (!d) continue; const h = new THREE.Group(); h.position.copy(d.o.position); p.position.sub(d.o.position); next.root.add(h); h.add(p); h.userData.d = d; SWING.add(h); } if (q.next !== next) scrap(next); else next.done = true; })()).catch(e => { if (q.next === next) q.next = null; throw e; });
@@ -399,7 +402,7 @@ function unpart() { if (!PT) return; PT.drop(); PT.rts.forEach(r => r.dispose())
 function liftWall() { const p = SPOTLIST.find(q => q.id === 'lift')?.part; if (p) p.root.position.z = PT ? PT.front()[3] - 5.95 : 0; }
 function syncPart() {
   const z = Z.main, n = partShown(); if (!z?.root?.parent) return; if (!n || PT?.room !== z.root) unpart(); if (!n) return;
-  if (!PT) { for (const p of z.slides || []) p.visible = false; const rts = SEEN.map(e => around(z, e)); const own = SPOTLIST.flatMap(q => q.part?.z === z ? [q.part.root] : []); own.forEach(o => z.root.remove(o)); PT = partitions({ THREE, root, room: z.root, env: rts.map(r => r.texture), plain: phone, aniso: maxAn }); own.forEach(o => z.root.add(o)); PT.room = z.root; PT.rts = rts; } PT.choose(n, partL, gateOn, partTop); PT.set(part * part * (3 - 2 * part)); liftWall();
+  if (!PT) { for (const p of z.slides || []) p.visible = false; const rts = SEEN.map(e => around(z, e)); const own = SPOTLIST.flatMap(q => q.part?.z === z ? [q.part.root] : []); own.forEach(o => z.root.remove(o)); PT = partitions({ THREE, root, room: z.root, env: rts.map(r => r.texture), plain: pocket, aniso: maxAn }); own.forEach(o => z.root.add(o)); PT.room = z.root; PT.rts = rts; } PT.choose(n, partL, gateOn, partTop); PT.set(part * part * (3 - 2 * part)); liftWall();
 }
 let gateOn = (() => { try { return localStorage.getItem('gate') !== '0'; } catch { return true; } })();      // the double door in the gap beside the lift
 const partTop = 'wall';
@@ -408,10 +411,42 @@ function partLook(id) { partL = id; try { localStorage.setItem('look', id); } ca
 function partOption(n) { partN = n; if (n && time !== 'day') setTime('day'); else syncPart(); facePart(); apply(); }
 function facePart() { sw.slides = true; settle = [Math.atan2(me.x - 12820, me.y - 5850), -.05]; }      // whoever picks doors wants to see them: they close and you turn to them
 const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
-async function sharp(zone, big) {                                                   // swap pictures one by one so walking stays smooth
-  const z = Z[zone]; if (phone || !z || z.big === big) return; z.big = big; await z.ready; const files = [...new Set(z.pics.map(p => p.file))].filter(f => f !== 'trees');
-  for (const f of files) { if (z.big !== big || z.time !== time || Z[zone] !== z) return; const t = await tex(zone, f, big).catch(fail); if (!t) return; if (z.time !== time || Z[zone] !== z) return t.dispose(); swap(z, f, t); }
+// pictures come in three sizes: the first small ones inside the room's file (0), the phone's (1), the computer's (2). work() always fetches what you need most: the room you are in, then what you see from there, then the rest of the house
+const REST = {}; let slots = 0, bringing = 0; const files = z => [...new Set(z.pics.map(p => p.file))], level = (z, f) => z.has?.get(f) ?? 1, fine = (k, v = 1) => !!Z[k]?.root?.parent && files(Z[k]).every(f => level(Z[k], f) >= v), sharp = () => work();
+async function finer(zone, z, f, v) {
+  z.on.add(f); try { const t = await tex(zone, f, v === 2, z.time); if (Z[zone] !== z || !z.root || v === 2 && zone !== here) return t.dispose(); const was_ = level(z, f); swap(z, f, t); z.has.set(f, v); if (!was_ && z.env.length && fine(zone)) { z.rt?.dispose(); z.rt2?.dispose(); shoot(zone); } } catch (e) { console.warn(e); await nap(8000); } finally { z.on.delete(f); }
 }
+const FR = new THREE.Frustum(), FM = new THREE.Matrix4(); function first(z, l) {      // of these pictures, the one that is in view and nearest
+  if (l.length < 2) return l[0]; FR.setFromProjectionMatrix(FM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); let best = 1e9, out; for (const { o, file } of z.pics) if (l.includes(file) && o.visible) { const b = o.userData.box_ ||= new THREE.Box3().setFromObject(o), s = (FR.intersectsBox(b) ? 0 : 60) + b.distanceToPoint(cam.position); if (s < best) { best = s; out = file; } } return out || l[0];
+}
+async function finerSpot(p, d) { p.fine = 1; for (const n of new Set(p.pics.map(q => q[1]))) { const b = await again(() => L.picture(`${d}/${n}.webp`, true)); if (!p.z?.root?.parent) return b.close(); const t = asTex(b, true); for (const [o, k] of p.pics) if (k === n) { const m = o.material, old = m.emissiveMap || m.map; if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old?.dispose(); } } }
+function nextJob() {
+  const up = (k, v) => { const z = Z[k]; if (!z?.root?.parent || z.time !== time) return; const f = first(z, files(z).filter(f => !z.on.has(f) && (v === 2 ? f !== 'trees' && level(z, f) < 2 : level(z, f) < 1))); return f && (() => finer(k, z, f, v)); }, bring = k => !bringing && k && (() => { bringing++; return load(k).finally(() => bringing--); });
+  if (!here || !Z[here]?.root?.parent) return; const near = here === 'outside' ? ['main', 'lounge', 'service', 'fun', 'servant'] : ['outside', ...ZONES[here].near], missing = l => l.find(k => ZONES[k] && !Z[k] && !(REST[k] > performance.now())); let j;
+  if (!started && !Z.main?.root?.parent) return; if (pocket) return pocketJob(near, missing, bring); if (trip.length && (j = up('main', 1))) return j; if (j = up(here, 1)) return j; if (!started && (j = up('main', 1))) return j;
+  if (j = bring(missing(near))) return j; for (const k of near) if (j = up(k, 1)) return j; if (H.on) for (const k in Z) if (j = up(k, 1)) return j;
+  if (j = up(here, 2)) return j; for (const k in Z) if (k !== here) { const z = Z[k], f = z.root?.parent && files(z).find(f => !z.on.has(f) && level(z, f) === 2); if (f) return () => finer(k, z, f, 1); }
+  if (j = bring(missing(Object.keys(ZONES)))) return j; for (const k in Z) if (j = up(k, 1)) return j;
+}
+// phones: a page that takes too much memory is closed by the phone. The room you stand in (in the floor views: the outside) always gets the phone's pictures (1), all others start small (0). What is left of LIMIT goes to what you see, nearest first; what is out of sight goes back to small
+const LIMIT = 330e6, cost = (z, f, v) => { const [w, h] = L.size(`${z.dir}/phone/${f}.webp`) || [1024, 1024]; return w * h * 16 / 3 / (v ? 1 : w >= 2048 ? 9 : 4); };
+async function coarser(zone, z, f) { z.on.add(f); try { const t = asTex(await z.tiny[f]()); if (Z[zone] !== z || !z.root) return t.dispose(); swap(z, f, t); z.has.set(f, 0); } finally { z.on.delete(f); } }
+function pictures() {      // every picture in the house now: its size, whether it is in view and how far away
+  FR.setFromProjectionMatrix(FM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const out = [];
+  for (const k in Z) { const z = Z[k], l = {}; if (!z.root?.parent || z.time !== time) continue; for (const { o, file } of z.pics) { const q = l[file] ||= { k, z, f: file, v: level(z, file), on: z.on.has(file), seen: false, d: 1e9 }; if (!o.visible) continue; const b = o.userData.box_ ||= new THREE.Box3().setFromObject(o); q.seen ||= FR.intersectsBox(b); q.d = Math.min(q.d, b.distanceToPoint(cam.position)); } out.push(...Object.values(l)); }
+  return out.sort((a, b) => b.seen - a.seen || a.d - b.d);
+}
+const holds = l => l.reduce((n, q) => n + cost(q.z, q.f, q.v || q.on), 0);
+function pocketJob(near, missing, bring) {
+  const floors = H.on && !H.bye, M = floors ? 'outside' : here, P_ = pictures(), sum = holds(P_), up = q => () => finer(q.k, q.z, q.f, 1), down = q => q && (() => coarser(q.k, q.z, q.f)), spare = P_.filter(q => q.k !== M && q.v && !q.on && q.z.tiny?.[q.f]).reverse(), more = q => cost(q.z, q.f, 1) - cost(q.z, q.f, 0); let j;
+  const must = P_.find(q => q.k === M && !q.v && !q.on); if (sum + (must ? more(must) : 0) > LIMIT && spare.length) return down(spare[0]); if (must) return up(must);
+  if (!floors && (j = bring(missing(near)))) return j;
+  if (!floors || H.dist < .8) { const q = P_.find(q => q.seen && q.k !== M && !q.v && !q.on); if (q) { if (sum + more(q) <= LIMIT) return up(q); if (j = down(spare.find(s => !s.seen))) return j; } }
+  const k = started && !navigator.connection?.saveData && Object.keys(ZONES).find(k => !Z[k] && !KEPT.has(dir(k))); if (k) { KEPT.add(dir(k)); return () => L.prefetch(dir(k)) || Promise.resolve(); }      // the far rooms wait on the device, packed
+}
+if (pocket) setInterval(() => started && !document.hidden && work(), 500);      // you turned round or zoomed in
+const KEPT = new Set(); let swept = 0;
+function work() { while (slots < 4) { const j = nextJob(); if (!j) break; slots++; j().catch(e => console.warn(e)).then(() => { slots--; work(); }); } if (!slots && started && !swept++) L.sweep(); }
 function swap(z, f, t) { for (const { o, file } of z.pics) if (file === f) { const m = o.material, old = m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map; if (m.uniforms) m.uniforms.map.value = t; else if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old.dispose(); } }
 async function recolour(zone, tell = () => {}) {      // same room, pictures of another time of the day. Computers change a room in one go, phones picture by picture to save memory
   const z = Z[zone], t = time; if (!z) return; await z.ready; if (Z[zone] === z && z.dir !== dir(zone)) return remake(zone); if (Z[zone] !== z || z.time === t) return; const files = [...new Set(z.pics.map(p => p.file))]; let n = 0; const one = f => tex(zone, f, false, t).then(m => { tell(++n / files.length); return [f, m]; }), ok = () => Z[zone] === z && time === t;
@@ -458,7 +493,7 @@ function shoot(zone) {                                                          
 function around(z, e, closed) {      // closed: a room without a window, whose door belongs to the part next to it. Dark wood stands where the door is
   const out0 = closed && Z.outside?.root, back = scene.background; if (closed) { scene.background = WOOD; if (out0) out0.visible = false; }
   const live = z.env.filter(o => o.visible && (o.material.metalness > .5 || /^glass/.test(o.name))); live.forEach(o => o.visible = false); const others = root.children.filter(c => c !== z.root && c !== Z.outside?.root && c.visible); others.forEach(c => c.visible = false);
-  const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.05, 60, rt); cc.position.set(e[0], e[2], e[1]); scene.add(cc);
+  const rt = new THREE.WebGLCubeRenderTarget(pocket ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(.05, 60, rt); cc.position.set(e[0], e[2], e[1]); scene.add(cc);
   dim.visible = false; const lamps = []; z.root.traverse(o => { const k = o.isMesh && BRIGHT[o.name.replace(/\d+$/, '')]; if (k && o.material.color) lamps.push([o.material.color, o.material.color.clone(), k]); }); lamps.forEach(([c, , k]) => c.multiplyScalar(k)); cc.update(gl, scene); lamps.forEach(([c, old]) => c.copy(old));   // real lamps are far brighter than a picture can hold, which is what makes metal sparkle
   const out = pm.fromCubemap(rt.texture); rt.dispose(); scene.remove(cc); others.forEach(c => c.visible = true); live.forEach(o => o.visible = true); if (closed) { scene.background = back; if (out0) out0.visible = true; }
   return out;
@@ -466,8 +501,8 @@ function around(z, e, closed) {      // closed: a room without a window, whose d
 let here = null;
 const zoneAt = (x, y, z) => { for (const k in ZONES) for (const b of ZONES[k].boxes) if (x > b[0] && x < b[3] && y > b[1] && y < b[4] && z > b[2] && z < b[5]) return k; return 'outside'; };
 function enter(k) {
-  if (k === here) return; here = k; const want = new Set([k, 'outside', ...(k === 'outside' ? (phone ? ['main', 'lounge', 'service', 'fun', 'servant'].filter(z => ZONES[z]) : Object.keys(ZONES)) : ZONES[k].near)]);
-  load(k).then(() => k === 'outside' && load('main')).then(() => { if (here !== k || !Z[k]) return; sharp(k, true); for (const n of want) load(n); }); for (const n in Z) if (n !== k) sharp(n, false); if (phone && !H.on) for (const n in Z) if (!want.has(n)) drop(n);
+  if (k === here) return; here = k; const want = new Set([k, 'outside', ...(k === 'outside' ? (pocket ? ['main', 'lounge', 'service', 'fun', 'servant'].filter(z => ZONES[z]) : Object.keys(ZONES)) : ZONES[k].near)]);
+  load(k).then(() => k === 'outside' && load('main')).then(work); if (pocket && !H.on) for (const n in Z) if (!want.has(n)) drop(n); work();
 }
 
 // ---------- walking: only walls stop you; the eye is high enough to pass over furniture. Doors open as you come near
@@ -490,7 +525,7 @@ $('where').onclick = () => { const on = !document.body.classList.contains('map')
 $('full').hidden = !document.fullscreenEnabled; $('full').onclick = () => { fold('ctl', false); document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }; addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; $('full').setAttribute('aria-pressed', on); $('full').lastChild.textContent = on ? 'Leave full screen' : 'Full screen'; });
 // no realistic picture to show here: the kitchen has new ones by day only, and a room showing another design has none
 const noPic = () => SPOTLIST.some(q => q.zone === here && spotNow(q) && q.rooms.includes($('place').textContent)) || PT && partHere() || /^(Living|Drawing|Dining|Puja|Parents|Family lounge|Guest bedroom)/.test($('place').textContent) || $('place').textContent === 'Kitchen' || /walk-in|passage|dressing/i.test($('place').textContent) || DESIGNS[here]?.own && $('place').textContent === DESIGNS[here].room || DESIGNS[here]?.room && design(here).n !== (DESIGNS[here].first ?? design(here).n);
-function say() { const n = busy && Math.round(done / busy * 100), q = busy && swaps && !pic, w = busy && !q && !Z[here]?.root?.parent; $('msg').textContent = w ? `Loading this room, ${n}%` : riding() ? 'The lift is moving.' : inCab(me.x, me.y) ? 'Choose a floor.' : pic ? innerWidth < innerHeight ? 'Realistic render. Turn the phone sideways to see it larger.' : 'Realistic render, a still picture from this spot.' : inKitchen() ? (touch ? 'Tap' : 'Click') + ' a cupboard, a drawer or the fridge to open it.' : HINT; $('thin').hidden = !w && !q || started < 1; $('thin').style.transform = `scaleX(${Math.max(q ? .04 : 0, n / 100)})`; $('head').classList.toggle('w', !!w); if (w && (innerWidth < 1181 || small.matches)) $('floor').textContent = `Loading, ${n}%`; else if (q) $('floor').textContent = small.matches ? `Loading, ${n}%` : `Loading the new design, ${n}%`; else if (started) $('floor').textContent = 'Facing ' + facing(); }
+function say() { const q = busy && swaps && !pic, w = !q && here && !Z[here]?.root?.parent, n = w ? Math.round(share(here) * 100) : busy && Math.round(done / busy * 100); $('msg').textContent = w ? `Loading this room, ${n}%` : riding() ? 'The lift is moving.' : inCab(me.x, me.y) ? 'Choose a floor.' : pic ? innerWidth < innerHeight ? 'Realistic render. Turn the phone sideways to see it larger.' : 'Realistic render, a still picture from this spot.' : inKitchen() ? (touch ? 'Tap' : 'Click') + ' a cupboard, a drawer or the fridge to open it.' : HINT; $('thin').hidden = !w && !q || started < 1; $('thin').style.transform = `scaleX(${Math.max(q ? .04 : 0, n / 100)})`; $('head').classList.toggle('w', !!w); if (w && (innerWidth < 1181 || small.matches)) $('floor').textContent = `Loading, ${n}%`; else if (q) $('floor').textContent = small.matches ? `Loading, ${n}%` : `Loading the new design, ${n}%`; else if (started) $('floor').textContent = 'Facing ' + facing(); }
 const storey = () => me.z > 9000 ? 3 : me.z > 5700 ? 2 : me.z > 2000 ? 1 : 0;
 function show() {
   const name = pic || at ? group(cur) : nameHere(), like = Object.keys(VIEWS).filter(k => group(k) === name && (VIEWS[k].zone === here));
@@ -623,7 +658,7 @@ $('ang').onclick = e => { const k = e.target.dataset?.v; if (k) { pic = false; v
 $('pins').onclick = e => { const r = e.target.dataset?.r; if (r) into(ROOMS[r]); };
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'out') { view('front'); house(false); } else pick(+b.dataset.f); };
 const pins = [...document.querySelectorAll('#pins button')];
-function pick(f) { H.want = f; H.tilt = f === ALL ? .62 : H.el < .8 ? .95 : 0; const below = f === 1 ? ['main', 'service'] : []; if (phone && f !== ALL) for (const z in Z) if (z !== 'outside' && ZONES[z].floor !== f && !below.includes(z)) drop(z); (f === ALL ? ['lounge'] : [...floorZones(f), ...below]).forEach(load);      // from the first floor you look down into the living room and the store      // the lounge holds the front balcony
+function pick(f) { H.want = f; H.tilt = f === ALL ? .62 : H.el < .8 ? .95 : 0; const below = f === 1 ? ['main', 'service'] : []; if (pocket && f !== ALL) for (const z in Z) if (z !== 'outside' && ZONES[z].floor !== f && !below.includes(z)) drop(z); (f === ALL ? ['lounge'] : [...floorZones(f), ...below]).forEach(load);      // from the first floor you look down into the living room and the store      // the lounge holds the front balcony
   document.querySelectorAll('#tabs [data-f]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === f)); }
 function into(r) { if (r.name === 'Lift') { if (!RIDE.ready) return; Object.assign(RIDE, { f: r.f, go: null, k: 0 }); stand(8450, 3330, LEVEL[r.f] + 12, Math.PI, -.03, ['main', 'lounge', 'fun'][r.f]); show(); } else if (r.v.length) view(r.v[0]); else { const [x0, y0, x1, y1] = r.r, long = y1 - y0 > x1 - x0, z = r.z ?? LEVEL[r.f], cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; let look = r.look, x = cx, y = cy, best = 0;      // no set viewpoint: stand at the end of the room with the longest free view down it
     for (const d of [1, -1]) { let k = (long ? y1 - y0 : x1 - x0) / 2 - 450; const at = k => long ? [cx, cy - d * k] : [cx - d * k, cy]; while (k > 0 && HOUSE.hits(...at(k), z)) k -= 100; let f = k; while (f > -9000 && !HOUSE.hits(...at(f), z)) f -= 100; if (k > 0 && k - f > best) { best = k - f; look = long ? [0, d] : [d, 0]; [x, y] = at(k); } }
@@ -672,7 +707,7 @@ function label() { if (H.on) point(needles[1], -compass(H.az));
 
 // ---------- the small plan: each floor photographed from straight above (tools/plans.json), your room, where you stand and which way you look
 const NORTH = 20, WIND = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];      // the plan's right-hand side points 20 degrees east of true north (satellite view)
-const map = $('map').getContext('2d'), BOX = [-1000, -3200, 22000, 21000], shots = [0, 1, 2, 3].map(f => { const i = new Image(); i.onload = () => was = ''; i.src = `plans/floor-${f}.webp${V}`; return i; }); let was = '';
+const map = $('map').getContext('2d'), BOX = [-1000, -3200, 22000, 21000], shots = [0, 1, 2, 3].map(f => { const i = new Image(); i.onload = () => was = ''; LATE.push(() => i.src = `plans/floor-${f}.webp${V}`); return i; }); let was = '';
 const needles = [...document.querySelectorAll('.north g')], point = (g, deg) => { if (g.dataset.a === (g.dataset.a = deg.toFixed(0))) return; g.setAttribute('transform', `rotate(${deg} 22 22)`); g.lastChild.setAttribute('transform', `rotate(${-deg} 22 4) translate(0 -5)`); };
 const compass = a => ((Math.atan2(-Math.cos(a), -Math.sin(a)) * 180 / Math.PI + NORTH) % 360 + 360) % 360, facing = () => WIND[Math.round(compass(yaw) / 45) % 8]; needles.forEach(g => { g.lastChild.textContent = 'N'; point(g, -compass(0)); });
 function drawMap() {
@@ -695,7 +730,7 @@ function neighbours() {
 // ---------- opening: the drawing rises while the villa loads, then the real house is uncovered
 const shown = () => ease(Math.min(1, drawn / .85));                                    // how much of the real house is uncovered; the last moment holds still at 100%
 let started = 0, drawn = 0, seen = 0, trip = [], settle = null;
-function begin() { if (started || drawn < 1) return; started = 1; $('open').hidden = true; if (!H.on) { $('bar').hidden = $('rooms').hidden = false; $('when').hidden = have.length < 2; } show(); }
+function begin() { if (started || drawn < 1) return; started = 1; work(); $('open').hidden = true; if (!H.on) { $('bar').hidden = $('rooms').hidden = false; $('when').hidden = have.length < 2; } show(); }
 $('door').onclick = () => { begin(); $(small.matches ? 'all' : 'rooms').focus({ preventScroll: true }); if (calm) return view('entry'); trip = [[8800, 21500], [8800, 17800], [8800, 15300], [8850, 13350], [8950, 12500]]; };       // walks you from the road through the front door
 
 let last = performance.now(), part = 0;
@@ -718,11 +753,11 @@ function frame(t) {
   const w = sw.slides ? 1 : 0; if (Math.abs(part - w) > .001) part += Math.sign(w - part) * Math.min(Math.abs(w - part), dt / (PT ? 2.6 : 1.6)); const e = part * part * (3 - 2 * part); PT?.set(e); if (!PT) for (const p of Z.main?.slides || []) { p.visible = part > .001; p.position.x = -(1 - e) * (p.userData.i + 1) * .957; }
   if (pic) return; label(); drawMap(); neighbours(); if (H.k) { dim.visible = false; return drawHouse(); }
   if (riding() && RIDE.k < .002) { picker(); alone(() => { glassWall(); gl.render(scene, cam); }); return; }
-  const ready = Z[here]?.root?.parent && (started || Z.main?.root?.parent), part1 = (share('outside') + share('main')) / 2; if (!started) { seen = Math.min(1, seen + Math.max(0, part1 - seen) * Math.min(1, dt * 4) + (ready ? dt : 0)); }
-  if (!ready) drawn = 0; else if (drawn < 1 && (started || seen > .995)) { drawn = Math.min(1, drawn + (calm ? 1 : dt / (started ? .8 : 1.8))); if (drawn === 1 && !started) { $('wait').hidden = true; $('door').hidden = $('see').hidden = false; const to = location.hash.slice(1); if (VIEWS[to]) { begin(); view(to); } } }      // villa26/#kitchen opens in the kitchen
-  if (!started) { const p = seen * .9 + shown() * .1; $('pct').textContent = Math.floor(p * 100 + 1e-6) + '%'; $('line').firstChild.style.transform = `scaleX(${p})`; }      // 100% only when the real house has replaced the drawing
+  const ready = Z[here]?.root?.parent, part1 = share('outside'); if (!started) { seen = Math.min(1, seen + Math.max(0, part1 - seen) * Math.min(1, dt * 4) + (ready ? dt : 0)); }
+  if (!ready) drawn = 0; else if (drawn < 1 && (started || seen > .995)) { drawn = Math.min(1, drawn + (calm ? 1 : dt / (started ? .8 : 1.8))); } if (drawn === 1 && !started && $('door').hidden) { if (!Z.main?.root?.parent) $('load').firstChild.textContent = 'Loading the rooms'; else { LATE.splice(0).forEach(f => f()); $('wait').hidden = true; $('door').hidden = $('see').hidden = false; const to = location.hash.slice(1); if (VIEWS[to]) { begin(); view(to); } } }      // villa26/#kitchen opens in the kitchen
+  if (!started) { const p = seen * .36 + shown() * .04 + share('main') * .6; $('pct').textContent = Math.floor(p * 100 + 1e-6) + '%'; $('line').firstChild.style.transform = `scaleX(${p})`; }      // 100% only when the real house has replaced the drawing
   if (drawn < 1) { gl.clippingPlanes = started ? [] : [plane(0, -1, 0, .3 + seen * 12.5)]; gl.render(ink, cam); gl.clippingPlanes = []; if (!drawn) return; gl.setScissorTest(true); gl.setScissor(0, 0, innerWidth * shown(), innerHeight); }
   dim.visible = false; for (const q of GLASSES) q.o.visible = false; glassWall(); roomMirror(); reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); dims(); gl.render(scene, cam); gl.setScissorTest(false);
 }
-dock(); small.addEventListener('change', dock); load('main').then(() => CAB && cabin()).catch(e => console.error(e)); size(); view('front'); say(); gl.setAnimationLoop(frame);
-window.room = { spots: SPOTLIST, get partition() { return PT; }, partOption, partLook, partGate, choose, design, ink, THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, GATES, RIDE, PARK, vehicles, call, walkTo, get goal() { return goal; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
+dock(); small.addEventListener('change', dock); load('outside').then(() => load('main')).then(() => CAB && cabin()).catch(e => console.error(e)); size(); view('front'); say(); gl.setAnimationLoop(frame);
+window.room = { L, level, files, fine, get held() { return Math.round(holds(pictures()) / 1e6); }, LIMIT, get slots() { return slots; }, spots: SPOTLIST, get partition() { return PT; }, partOption, partLook, partGate, choose, design, ink, THREE, setTime, get time() { return time; }, caps, cam, facing, view, me, gl, scene, root, Z, sw, doors, apply, frame, H, ROOMS, VIEWS, into, house, pick, get started() { return started; }, get drawn() { return drawn; }, GATES, RIDE, PARK, vehicles, call, walkTo, get goal() { return goal; }, get here() { return here; }, look: (a, b) => { yaw = a; pitch = b; } };
