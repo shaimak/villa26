@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from './partitions.js?s=97b9d9cb';
-import * as L from './light.js?s=d12754ef';
+import * as L from './light.js?s=62f2b36a';
 const LATE = [];      // what may wait until the house stands
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
@@ -85,7 +85,7 @@ GATES.push({ swing: true, X: false, at: 15.8025, a: 2.55, b: 3.61, end: 3.61, z0
 const PRUNE = GATES.flatMap(g => g.swing ? [[15.76, 2.54, 15.86, 3.62, -.01, .08], [15.76, 2.54, 15.86, 3.62, 2.65, 2.745], [15.79, 2.54, 15.825, 3.62, .06, 2.67]] : g.n < 2 ? [] : [[(g.a + g.b) / 2 - .04, g.at - .06, (g.a + g.b) / 2 + .04, g.at + .06, g.z0 - .01, g.z1 + .01]].map(([a, b, c, d, e, f]) => g.X ? [a, b, c, d, e, f] : [b, a, d, c, e, f]));
 function prune(o) {
   const I = o.geometry.index, P = o.geometry.attributes.position, v = new THREE.Vector3(), keep = [], inside = (i, r) => { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); return v.x > r[0] && v.x < r[2] && v.z > r[1] && v.z < r[3] && v.y > r[4] && v.y < r[5]; };
-  for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (!PRUNE.some(r => inside(t[0], r) && inside(t[1], r) && inside(t[2], r))) keep.push(...t); } if (keep.length < I.count) o.geometry.setIndex(keep);
+  for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (!PRUNE.some(r => inside(t[0], r) && inside(t[1], r) && inside(t[2], r))) keep.push(...t); } if (keep.length < I.count) { o.userData.first ??= I; o.geometry.setIndex(keep); }
 }
 const BLACK = new THREE.MeshBasicMaterial({ color: '#0e0e0f' }), SHEEN = new THREE.MeshBasicMaterial({ color: '#dfe9e6', transparent: true, opacity: .07, depthWrite: false }), STEEL = new THREE.MeshBasicMaterial({ color: '#77736c' });
 function sliding(to) {
@@ -128,11 +128,11 @@ function landing(zone, meshes) {      // the painted lift door of a floor become
   for (const o of meshes) if (/^(shell|hard3?)$/.test(o.name) && o.geometry.index) {
     const I = o.geometry.index, P = o.geometry.attributes.position, T = o.geometry.attributes.uv, keep = [], front = []; const at = i => v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld), inside = i => { at(i); return v.x > a && v.x < d && v.z > b && v.z < e && v.y > h + c && v.y < h + g; };
     for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (!t.every(inside)) keep.push(...t); else if (o.name === 'shell' && t.every(i => at(i).z > L.y - .004)) front.push(...t); }
-    if (keep.length === I.count) continue; o.geometry.setIndex(keep); if (!front.length) continue;
+    if (keep.length === I.count) continue; o.userData.first ??= I; o.geometry.setIndex(keep); if (!front.length) continue;
     const q = front.map(i => { at(i); return [v.x, v.y, T.getX(i), T.getY(i)]; }), pick = (X, Y) => q.reduce((m, p) => X * p[0] + Y * p[1] > X * m[0] + Y * m[1] ? p : m), A = pick(-1, -1), B = pick(1, -1), C = pick(-1, 1), uv = (x, y) => { const s = (x - A[0]) / (B[0] - A[0]), t = (y - A[1]) / (C[1] - A[1]); return [2, 3].map(i => A[i] + (B[i] - A[i]) * s + (C[i] - A[i]) * t); };
     RIDE.floors[f] = [[L.x[0], L.middle - .0015], [L.middle + .0015, L.x[1]]].map(([x0, x1], i) => {
       const l = new THREE.Group(), y0 = h + .004, y1 = h + L.height, w = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), o.material), body = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, L.thickness), DARK), U2 = w.geometry.attributes.uv; for (let k = 0; k < 4; k++) U2.setXY(k, ...uv(k % 2 ? x1 : x0, k < 2 ? y1 : y0));
-      w.position.set((x0 + x1) / 2, (y0 + y1) / 2, L.y); body.position.set((x0 + x1) / 2, (y0 + y1) / 2, L.y - L.thickness / 2 - .001); w.name = body.name = 'leaf'; l.add(w, body); l.userData.way = i ? 1 : -1; Z[zone].root.add(l); return l; });
+      w.position.set((x0 + x1) / 2, (y0 + y1) / 2, L.y); body.position.set((x0 + x1) / 2, (y0 + y1) / 2, L.y - L.thickness / 2 - .001); w.name = body.name = 'leaf'; w.userData.mat = body.userData.mat = 'lift'; l.add(w, body); l.userData.way = i ? 1 : -1; Z[zone].root.add(l); return l; });
   }
 }
 const SHAFT = new THREE.Color('#1a1a1a'), DARK = new THREE.MeshBasicMaterial({ color: '#3c3b39' }), SCREEN = CAB && Object.assign(document.createElement('canvas'), { width: 180, height: 200 }), SCREENMAP = CAB && new THREE.CanvasTexture(SCREEN), LAMPS = {};
@@ -258,7 +258,7 @@ const tick = n => { if (n > 0) busy += n; else done -= n; if (done >= busy) busy
 const share = k => { const z = Z[k]; return !z ? 0 : z.root?.parent ? 1 : .9 * z.glb + .08 * (z.n ? z.d / z.n : 0); };      // how much of a zone has arrived
 function lidOff(o) {      // the closed top of the store is part of the lounge and only showed as a black square on the first floor plan
   const p = new THREE.Vector3(), P = o.geometry.attributes.position, I = o.geometry.index, k = []; const top = i => { p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); return p.x > 7.4 && p.x < 9.5 && p.z < 2.4 && p.y > 5.6 && p.y < 5.85; };
-  for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (!t.every(top)) k.push(...t); } o.geometry.setIndex(k);
+  for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (!t.every(top)) k.push(...t); } o.userData.first ??= I; o.geometry.setIndex(k);
 }
 // ---------- kitchen cupboards: each door, drawer and flap is a piece of its own (cabs.json: pivot, axis, how far it goes; written with the model). What cannot stand open together shuts by itself
 let CABS = []; const cabSoft = k => k * k * (3 - 2 * k);
@@ -379,7 +379,7 @@ function fitSpots(zone, always) {      // puts the chosen pieces in and takes to
     if (!o.isMesh || o.userData.spot) return; if (hide.has(o.name)) { o.visible = false; z.hid.push(o); return; } if (FIXED.test(o.name) || !o.geometry.index) return; o.geometry.boundingBox || o.geometry.computeBoundingBox(); B.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
     const b = boxes.filter(([b, keep]) => !keep?.test(o.name) && B.min.x < b[3] && B.max.x > b[0] && B.min.z < b[4] && B.max.z > b[1] && B.min.y < b[5] && B.max.y > b[2]); if (!b.length) return;
     const P = o.geometry.attributes.position, I = o.geometry.index, inn = new Uint16Array(P.count), k = [], e = .002; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); b.forEach(([q], j) => { if (v.x > q[0] - e && v.x < q[3] + e && v.z > q[1] - e && v.z < q[4] + e && v.y > q[2] - e && v.y < q[5] + e) inn[i] |= 1 << j; }); }
-    for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), c = I.getX(i + 1), d = I.getX(i + 2); if (!(inn[a] & inn[c] & inn[d])) k.push(a, c, d); } if (k.length < I.count) { z.cuts.push([o, I]); o.geometry.setIndex(k); }
+    for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), c = I.getX(i + 1), d = I.getX(i + 2); if (!(inn[a] & inn[c] & inn[d])) k.push(a, c, d); } if (k.length < I.count) { z.cuts.push([o, I]); o.userData.first ??= I; o.geometry.setIndex(k); }
   });
   z.rt?.dispose(); z.rt2?.dispose(); shoot(zone); if (zone === 'main' && z.time === time && z.root.parent) syncPart(); return true;
 }
@@ -617,11 +617,12 @@ const labels = d => LABELS[d] ||= L.get(`materials/${MATS.rooms[d]}`).then(r => 
 const matShut = () => { $('mat').hidden = $('big').hidden = true; matAt = null; };
 function matMode(on) { matOn = on; document.body.classList.toggle('mats', on); $('mats3').setAttribute('aria-pressed', on); if (on) { labels(Z[here].dir).catch(() => {}); tell((touch ? 'Tap' : 'Click') + ' a wall, door, floor or cupboard to see its material.'); } else { matShut(); $('tell').hidden = true; } }
 async function matTap() {
-  const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; }, hit = ray.intersectObject(root, true).find(h => !/^(glass|leaf|trees|glow)/.test(h.object.name) && seen(h.object)); if (!hit) return matShut();
+  const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; }, hit = ray.intersectObject(root, true).find(h => (h.object.userData.mat || !/^(glass|leaf|trees|glow)/.test(h.object.name)) && seen(h.object)); if (!hit) return matShut();
   const o = hit.object, z = Object.values(Z).find(z => { for (let p = o; p; p = p.parent) if (p === z.root) return true; }), none = () => { matShut(); tell('No close-up for this yet.'); }; if (!z || !MATS.rooms[z.dir]) return none();
   let l; try { l = await labels(z.dir); } catch { return tell('This did not load. Try again.'); } if (!matOn) return;
-  const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3, q = l.parts[o.parent && o.parent !== z.root && o.parent.name === o.name ? `${o.name}_${o.parent.children.indexOf(o) + 1}` : o.name]; if (!q || q[0] !== n) return none();
-  let k = -1, at = 0; for (let i = 0; i < q[1].length; i += 2) if (hit.faceIndex < (at += q[1][i + 1])) { k = q[1][i]; break; } const id = l.names[k], m = MATS.mats[id]; if (!m) return none();
+  const g = o.geometry, I = o.userData.first, n = ((I || g.index)?.count ?? g.attributes.position.count) / 3, q = l.parts[o.parent && o.parent !== z.root && o.parent.name === o.name ? `${o.name}_${o.parent.children.indexOf(o) + 1}` : o.name]; if (!o.userData.mat && (!q || q[0] !== n)) return none();
+  let k = -1, at = 0, face = hit.faceIndex; if (I) { const { a, b, c } = hit.face; for (face = 0; face < n && !(I.getX(face * 3) === a && I.getX(face * 3 + 1) === b && I.getX(face * 3 + 2) === c); face++); }      // the page cut openings into this part: find the triangle in the part as it was made
+  if (!o.userData.mat) for (let i = 0; i < q[1].length; i += 2) if (face < (at += q[1][i + 1])) { k = q[1][i]; break; } const id = o.userData.mat || l.names[k], m = MATS.mats[id]; if (!m) return none();
   matAt = id; $('mat').querySelector('h3').textContent = m.n; const [a, b] = $('mat').querySelectorAll('p'); a.textContent = m.w; b.textContent = m.s; $('mat').querySelector('.pic').hidden = !m.cm; const i = $('mat').querySelector('img'), src = f => `materials/pics/${id}${f}.webp?s=${m.h}`; if (m.cm) i.src = src('-s'); i.alt = $('big').querySelector('img').alt = 'Close-up: ' + m.n; $('big').dataset.src = src(''); $('big').querySelector('p').textContent = `${m.n}. The picture is ${m.cm} cm wide in the house.`; $('mat').querySelector('figcaption').textContent = `${m.cm} cm across`; $('tell').hidden = true; $('mat').hidden = false;
 }
 $('mats3').onclick = () => { fold('ctl', false); matMode(!matOn); }; $('mat').querySelector('.x').onclick = matShut; $('mat').querySelector('.pic').onclick = () => { const i = $('big').querySelector('img'); i.src = $('mat').querySelector('img').src; const f = new Image(), s = $('big').dataset.src; f.onload = () => { if ($('big').dataset.src === s) i.src = s; }; f.src = s; $('big').hidden = false; $('big').querySelector('button').focus({ preventScroll: true }); };
@@ -780,6 +781,9 @@ function tourStep(dt) {
 function tourBar(i, end) { const q = spotOf(i), f = q.r ? q.r.f : VIEWS[STOPS[i]].zone === 'outside' ? -1 : VIEWS[STOPS[i]].floor; $('tname').textContent = end ? 'Villa 26' : q.name; $('tfloor').textContent = end ? 'That was the tour' : f < 0 ? 'Outside' : FLOORS[f]; $('tback').disabled = !i; $('tour').classList.toggle('end', !!end); $('tnext').hidden = !!end; $('tgo').lastChild.textContent = end ? 'Play again' : TOUR.run || TOUR.wait ? 'Pause' : 'Continue'; $('tgo').dataset.end = end ? 1 : ''; $('tend').lastChild.textContent = end ? 'Walk around yourself' : 'End tour'; $('ttip').hidden = !!end || TOUR.run || TOUR.wait; }
 function tour(on) { if (on) { begin(); if (pic) { pic = false; show(); } if (matchMedia('(pointer: coarse)').matches) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); fold('ctl', false); optOpen = false; if ($('mats3')?.getAttribute('aria-pressed') === 'true') $('mats3').click(); TOUR.on = true; document.body.classList.add('touring'); $('tour').hidden = false; tourGo(0, true); $('tgo').focus({ preventScroll: true }); try { navigator.wakeLock?.request('screen').then(l => { TOUR.on ? TOUR.lock = l : l.release(); }).catch(() => {}); } catch {} } else { TOUR.on = TOUR.run = TOUR.wait = false; TOUR.id++; TOUR.lock?.release?.(); TOUR.lock = null; document.body.classList.remove('touring'); $('tour').hidden = true; at = false; show(); } }
 const tourPause = () => { if (!TOUR.on || !TOUR.run) return; TOUR.run = false; tourBar(TOUR.i); };
+// the film: the whole walk as a video, for slow phones and for watching only. The house rests while it plays; nothing of it loads before somebody opens it
+function film(on) { const f = $('film'), v = f.querySelector('video'); f.hidden = !on; if (on) { v.src ||= 'film/villa26.mp4'; gl.setAnimationLoop(null); v.play().catch(() => {}); f.querySelector('button').focus({ preventScroll: true }); } else { v.pause(); gl.setAnimationLoop(frame); $('watch').focus({ preventScroll: true }); } }
+$('watch').onclick = () => film(true); $('film').querySelector('button').onclick = () => film(false); $('film').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') film(false); });
 $('take').onclick = () => tour(true); $('tend').onclick = () => tour(false); $('tnext').onclick = () => tourGo(TOUR.i + 1); $('tback').onclick = () => tourGo(TOUR.i - 1);
 $('tgo').onclick = () => { if ($('tgo').dataset.end) return tourGo(0); if (TOUR.run) return tourPause(); const t = TOUR.t; if (TOUR.wait) return; tourGo(TOUR.i).then(() => { TOUR.t = Math.min(t, STAY - 3); }); };
 addEventListener('keydown', e => { if (!TOUR.on) return; if (e.key === 'Escape') tour(false); else if (e.key === 'ArrowRight' && TOUR.run) { tourGo(TOUR.i + 1); } else if (e.key === 'ArrowLeft' && TOUR.run) { tourGo(TOUR.i - 1); } }); gl.domElement.addEventListener('pointerdown', tourPause, true); addEventListener('visibilitychange', () => { if (document.hidden) tourPause(); });
