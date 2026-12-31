@@ -193,7 +193,7 @@ if (CAB) { $('lift').innerHTML = [2, 1, 0].map(f => `<button type="button" data-
 // ---------- the vehicles: not there until somebody asks for them. Every material keeps its own sharp colour; the light on it was rendered in Blender for each time of the day (tools/car-light.py), and the paint reflects the car park around it
 const FLEET = window.DecompressionStream && await more['vehicles/vehicles'] || null, PARK = FLEET && { cars: {}, glow: { value: 1 }, group: new THREE.Group(), open: false, pick: {}, work: 0 };
 // FLEET.slots: the parking places. FLEET.fleet: the vehicles, each with its shape and, per slot, the light that was rendered there (`at`: light, shadow, how far it is moved from where its shape was made). A vehicle stands in one slot at a time
-if (PARK) { let q; try { q = JSON.parse(localStorage.getItem('parked')); } catch {} for (const s of FLEET.slots) { const n = q?.[s.id]; if (FLEET.fleet[n]?.at[s.id] && !Object.values(PARK.pick).includes(n)) PARK.pick[s.id] = n; } PARK.want = Object.keys(PARK.pick).length > 0; }
+try { localStorage.removeItem('parked'); } catch {}      // every visit starts with empty parking places; what you pick stays until the page is closed (owner, 31 Dec 2026)
 const standing = () => PARK ? Object.values(PARK.cars).filter(k => k.o.visible).map(k => k.box) : [], within = (b, x, y, m) => x > b[0] - m && x < b[2] + m && y > b[1] - m && y < b[3] + m;
 const parked = (x, y, z) => PARK && z < 1500 && standing().some(b => within(b, x, y, 180));
 const unzip = f => again(() => L.get(`vehicles/${f}.bin.gz`).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })).then(b => new Uint8Array(b));
@@ -230,7 +230,7 @@ function look(s) { const [x, y, z, a, b] = s.look; goal = settle = null; trip = 
 function aside(id) { const k = Object.values(PARK.cars).find(k => k.slot === id && k.o.visible); if (k && !pic && me.z < 1500 && within(k.box, me.x, me.y, k.q.kind === 'car' ? 1200 : 500)) look(FLEET.slots.find(s => s.id === id)); }      // standing where the vehicle comes: a few steps back
 function choosePark(id, name) {
   const s = FLEET.slots.find(s => s.id === id); if (!name) delete PARK.pick[id]; else { for (const k in PARK.pick) if (PARK.pick[k] === name) delete PARK.pick[k]; PARK.pick[id] = name; const alley = me.x < 0 && me.y < 14300; if (alley !== (s.group === 'alley')) look(s); }
-  try { localStorage.setItem('parked', JSON.stringify(PARK.pick)); } catch {} parkMenu(); return park();
+  parkMenu(); return park();
 }
 function parkMenu() {      // one row per slot
   const T = $('park'), kinds = Object.entries(FLEET.fleet), key = JSON.stringify(PARK.pick); T.hidden = !PARK.open || $('cars').hidden; $('cars').setAttribute('aria-expanded', !T.hidden); if (T.hidden || T.key === key) return; T.key = key;
