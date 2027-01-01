@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from './partitions.js?s=97b9d9cb';
-import * as L from './light.js?s=6fc234fa';
+import * as L from './light.js?s=a4538f79';
 const LATE = [];      // what may wait until the house stands
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
