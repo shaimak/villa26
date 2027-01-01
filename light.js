@@ -18,6 +18,9 @@ export const picture = async (p, low) => bitmap(await file(p, null, low));
 const plain = async b => new Uint8Array(await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 export const packed = d => self.DecompressionStream && PAKS[d];
 export const prefetch = d => packed(d) ? file(PAKS[d], null, true) : null;
+// the sharp pictures of a room, and putting one on the device without opening it
+export const sharp = (d, phone) => { const a = d + (phone ? '/phone/' : '/'); return Object.keys(FILES).filter(p => p.startsWith(a) && p.endsWith('.webp') && !p.slice(a.length).includes('/')); };
+export const keep = async p => { const s = await store; if (s && !await s.match(url(p)).catch(() => null)) await file(p, null, true); };
 // the packed shape back into the file three.js knows
 export function unpack(head, raw) {
   const text = new TextEncoder().encode(JSON.stringify(head.gltf)), jl = text.length + 3 & ~3, out = new ArrayBuffer(28 + jl + head.bin), v = new DataView(out), o = 28 + jl; [0x46546C67, 2, out.byteLength, jl, 0x4E4F534A].forEach((x, i) => v.setUint32(i * 4, x, true)); const u8 = new Uint8Array(out); u8.fill(32, 20, 20 + jl); u8.set(text, 20); v.setUint32(20 + jl, head.bin, true); v.setUint32(24 + jl, 0x004E4942, true);

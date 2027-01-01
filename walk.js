@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from './partitions.js?s=97b9d9cb';
-import * as L from './light.js?s=62f2b36a';
+import * as L from './light.js?s=430e3351';
 const LATE = [];      // what may wait until the house stands
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
@@ -253,15 +253,15 @@ const LINK = shared(); if (LINK && DESIGNS[LINK.zone]?.list.some(o => o.n === LI
 const design = zone => { const d = DESIGNS[zone]?.list; return !d ? null : d.find(o => o.n === (chosen[zone] ?? DESIGNS[zone].first) && (!o.times || o.times.includes(time))) || d.find(o => o.n === DESIGNS[zone].first && o.times?.includes(time)) || d.find(o => !o.times) || d.find(o => o.n === DESIGNS[zone].first); }, dir = zone => { const c = design(zone); return c?.times ? `${zone}/options/${c.dir || c.n}` : zone; };
 // Large pictures reach the graphics chip in strips, six per frame: in one piece each of them stops the page for about a tenth of a second. Pictures that only sharpen a room (`soft`) also wait until the camera has landed
 const BITS = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }, STRIP = 1 << 19, moving = () => H.k > 0 && H.k < 1 || H.on && H.f !== H.want; let beat = 0, beatOf = -1, strips = 0;
-async function pace(soft) { for (;;) { if (document.hidden) return; if (!(soft && moving())) { if (beatOf !== beat) { beatOf = beat; strips = 0; } if (strips < 6) { strips++; return; } } await Promise.race([new Promise(requestAnimationFrame), nap(300)]); } }
+async function pace(soft) { for (;;) { if (document.hidden) return; if (!(soft && moving())) { if (beatOf !== beat) { beatOf = beat; strips = 0; } if (strips < (trip.length ? 3 : 6)) { strips++; return; } } await Promise.race([new Promise(requestAnimationFrame), nap(300)]); } }
 async function strip(b, big, soft) {
-  const w = b.width, h = b.height; if (!started || w * h <= 1100000) { if (soft) await pace(soft); return asTex(b, big); }      // before the door opens speed counts, and small ones do no harm
+  const w = b.width, h = b.height; if (!started || w * h <= 1100000) { if (started) await pace(soft); return asTex(b, big); }      // before the door opens speed counts, and small ones do no harm
   const t = new THREE.FramebufferTexture(w, h), at = new THREE.Vector2(), n = Math.max(16, Math.floor(STRIP / w)); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true;
   try { for (let y = 0; y < h; y += n) { const c = await createImageBitmap(b, 0, y, w, Math.min(n, h - y), BITS); await pace(soft); if (!y) gl.initTexture(t); t.generateMipmaps = y + n >= h; gl.copyTextureToTexture(at.set(0, y), { image: c }, t); c.close(); } } catch (e) { console.warn(e); t.dispose(); return asTex(b, big); } b.close();
   return t;
 }
 const tex = (zone, name, big, t = time, soft = false) => again(() => L.picture(`${Z[zone]?.dir || zone}/${t === 'day' ? '' : t + '/'}${big ? '' : 'phone/'}${name}.webp`)).then(b => strip(b, big, soft));
-const asTex = (b, big) => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; }, firstTex = (z, zone, f, tiny) => { z.has.set(f, tiny ? 0 : 1); return tiny ? tiny().then(b => asTex(b)) : tex(zone, f, false, z.time); };
+const asTex = (b, big) => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; }, firstTex = (z, zone, f, tiny) => { z.has.set(f, tiny ? 0 : 1); return tiny ? tiny().then(b => strip(b)) : tex(zone, f, false, z.time); };
 let busy = 0, done = 0, swaps = 0; const count = p => { tick(1); return p.finally(() => tick(-1)); }, swapping = async p => { swaps++; say(); try { return await p; } finally { swaps--; say(); } };      // swaps: a design you chose is on its way
 const tick = n => { if (n > 0) busy += n; else done -= n; if (done >= busy) busy = done = 0; say(); };
 const share = k => { const z = Z[k]; return !z ? 0 : z.root?.parent ? 1 : .9 * z.glb + .08 * (z.n ? z.d / z.n : 0); };      // how much of a zone has arrived
@@ -444,7 +444,7 @@ const FR = new THREE.Frustum(), FM = new THREE.Matrix4(); function first(z, l) {
 }
 async function finerSpot(p, d) { p.fine = 1; for (const n of new Set(p.pics.map(q => q[1]))) { const b = await again(() => L.picture(`${d}/${n}.webp`, true)); if (!p.z?.root?.parent) return b.close(); const t = await strip(b, true, true); if (!p.z?.root?.parent) return t.dispose(); for (const [o, k] of p.pics) if (k === n) { const m = o.material, old = m.emissiveMap || m.map; if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old?.dispose(); } } }
 function nextJob() {
-  const up = (k, v) => { const z = Z[k]; if (!z?.root?.parent || z.time !== time) return; const f = first(z, files(z).filter(f => !z.on.has(f) && (v === 2 ? f !== 'trees' && level(z, f) < 2 : level(z, f) < 1))); return f && (() => finer(k, z, f, v)); }, bring = k => !bringing && k && (() => { bringing++; return load(k).finally(() => bringing--); });
+  const up = (k, v) => { const z = Z[k]; if (!z?.root?.parent || z.time !== time) return; const f = first(z, files(z).filter(f => !z.on.has(f) && (v === 2 ? f !== 'trees' && level(z, f) < 2 : level(z, f) < 1))); return f && (() => finer(k, z, f, v)); }, bring = k => !bringing && k && !(started && trip.length) &&      /* other rooms wait until you have walked in */ (() => { bringing++; return load(k).finally(() => bringing--); });
   if (!here || !Z[here]?.root?.parent) return; const near = here === 'outside' ? ['main', 'lounge', 'service', 'fun', 'servant'] : ['outside', ...ZONES[here].near], missing = l => l.find(k => ZONES[k] && !Z[k] && !(REST[k] > performance.now())); let j;
   if (!started && !Z.main?.root?.parent) return; if (pocket) return pocketJob(near, missing, bring); if (trip.length && (j = up('main', 1))) return j; if (j = up(here, 1)) return j; if (!started && (j = up('main', 1))) return j;
   if (j = bring(missing(near))) return j; for (const k of near) if (j = up(k, 1)) return j; if (H.on) for (const k in Z) if (j = up(k, 1)) return j;
@@ -468,8 +468,22 @@ function pocketJob(near, missing, bring) {
   const k = started && !navigator.connection?.saveData && Object.keys(ZONES).find(k => !Z[k] && !KEPT.has(dir(k))); if (k) { KEPT.add(dir(k)); return () => L.prefetch(dir(k)) || Promise.resolve(); }      // the far rooms wait on the device, packed
 }
 if (pocket) setInterval(() => started && !document.hidden && work(), 500);      // you turned round or zoomed in
-const KEPT = new Set(); let swept = 0;
-function work() { while (slots < 4) { const j = nextJob(); if (!j) break; slots++; j().catch(e => console.warn(e)).then(() => { slots--; work(); }); } if (!slots && started && !swept++) L.sweep(); }
+const KEPT = new Set(); let swept = 0, readying = false;
+// The house view cuts the villa open with 4 or 5 planes, and the graphics chip needs its own program for each number. They are made while you walk in, one part of the house per frame, or the first opening stops the page
+const NOTHING = new THREE.Scene(), CUTS = [0, 4, 5].map(n => Array.from({ length: n }, () => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e3)));
+async function warm() {
+  for (const k in Z) for (const c of CUTS) {
+    const z = Z[k]; if (!z?.root?.parent || (z.warm ||= new Set()).has(c)) continue; z.warm.add(c); await Promise.race([new Promise(requestAnimationFrame), nap(300)]); if (Z[k] !== z || !z.root?.parent) continue;
+    const a = gl.autoClear, p = gl.clippingPlanes; gl.autoClear = false; gl.clippingPlanes = c; try { gl.render(NOTHING, cam); gl.compile(z.root, cam, scene); } finally { gl.autoClear = a; gl.clippingPlanes = p; }
+  }
+}
+// Nothing left to do: the sharp pictures of all rooms go onto the device one by one, not into memory. Not on a slow line, mobile data (where the phone says so) or with data saving on
+async function ready() {
+  if (readying) return; readying = true; try { await warm(); const n = navigator.connection; if (n && (n.saveData || n.type === 'cellular' || /2g|3g/.test(n.effectiveType))) return;
+    for (const k of Object.keys(ZONES)) { const d = dir(k); if (KEPT.has('sharp ' + d)) continue; for (const p of L.sharp(d, pocket)) { while (slots || document.hidden) await nap(300); await L.keep(p); } KEPT.add('sharp ' + d); }
+  } catch (e) { console.warn(e); await nap(20000); } finally { readying = false; }
+}
+function work() { while (slots < 4) { const j = nextJob(); if (!j) break; slots++; j().catch(e => console.warn(e)).then(() => { slots--; work(); }); } if (!slots && started) { if (!swept++) L.sweep(); ready(); } }
 function swap(z, f, t) { for (const { o, file } of z.pics) if (file === f) { const m = o.material, old = m.uniforms ? m.uniforms.map.value : m.emissiveMap || m.map; if (m.uniforms) m.uniforms.map.value = t; else if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old.dispose(); } }
 async function recolour(zone, tell = () => {}) {      // same room, pictures of another time of the day. Computers change a room in one go, phones picture by picture to save memory
   const z = Z[zone], t = time; if (!z) return; await z.ready; if (Z[zone] === z && z.dir !== dir(zone)) return remake(zone); if (Z[zone] !== z || z.time === t) return; const files = [...new Set(z.pics.map(p => p.file))]; let n = 0; const one = f => tex(zone, f, false, t).then(m => { tell(++n / files.length); return [f, m]; }), ok = () => Z[zone] === z && time === t;
@@ -799,7 +813,7 @@ addEventListener('keydown', e => { if (!TOUR.on) return; if (e.key === 'Escape')
 // the opening: the camera drifts slowly in front of the villa until somebody chooses
 let filmT = 0; function opening(dt) { if (calm) return; filmT += dt; const k = (1 - Math.cos(filmT * .11)) / 2, x = 5.5 + 4.2 * k, y = 28.2 - 2.6 * k; me.x = x * 1000; me.y = y * 1000; yaw = Math.atan2(-(8 - x), -(16.2 - y)); pitch = .12 + .03 * k; }
 let started = 0, drawn = 0, seen = 0, trip = [], settle = null;
-function begin() { if (started || drawn < 1) return; started = 1; gl.compileAsync(scene, cam).catch(() => {}); work();      // everything the rooms need is made ready before the first one is opened
+function begin() { if (started || drawn < 1) return; started = 1; warm().catch(console.warn); work();
   $('open').hidden = true; if (!H.on) { $('bar').hidden = $('rooms').hidden = false; $('when').hidden = have.length < 2; } show(); }
 $('door').onclick = () => { begin(); $(small.matches ? 'all' : 'rooms').focus({ preventScroll: true }); if (calm) return view('entry'); trip = [[8800, 21500], [8800, 17800], [8800, 15300], [8850, 13350], [8950, 12500]]; };       // walks you from the road through the front door
 
@@ -812,7 +826,7 @@ function frame(t) {
   if (TOUR.on) tourStep(dt); else if (!started && drawn === 1) opening(dt);
   if (!goal && trip.length) goal = { x: trip[0][0], y: trip[0][1], d: 1e9, t: 0 };
   let f = 0, s = 0; for (const k of keys) if (MOVE[k]) { f += MOVE[k][0]; s += MOVE[k][1]; }
-  let dx = -Math.sin(yaw) * f + Math.cos(yaw) * s, dy = -Math.cos(yaw) * f - Math.sin(yaw) * s; if (goal) { dx = goal.x - me.x; dy = goal.y - me.y; if (trip.length) turn(Math.atan2(-dx, -dy), -.04, dt * 3); if (Math.hypot(dx, dy) < 60) { const [n, ...next] = goal.next || []; goal = n ? { x: n[0], y: n[1], d: 1e9, t: 0, next } : null; if (trip.length && !(trip.shift(), trip.length)) settle = [-.72, -.06]; } }
+  let dx = -Math.sin(yaw) * f + Math.cos(yaw) * s, dy = -Math.cos(yaw) * f - Math.sin(yaw) * s; if (goal) { dx = goal.x - me.x; dy = goal.y - me.y; if (trip.length) turn(Math.atan2(-dx, -dy), -.04, dt * 3); if (Math.hypot(dx, dy) < 60) { const [n, ...next] = goal.next || []; goal = n ? { x: n[0], y: n[1], d: 1e9, t: 0, next } : null; if (trip.length && !(trip.shift(), trip.length)) { settle = [-.72, -.06]; work(); } } }
   lookOut(t); if (settle) { if (down || keys.size || goal || H.on || turn(...settle, dt * 2.5) < .01) settle = null; }
   const l = Math.hypot(dx, dy); if (l > 0) { const d = Math.min((trip.length ? trip.length > 1 ? 4600 : 2300 : 2100) * dt, goal ? l : 1e9), m = step(dx / l * d, dy / l * d); if (goal) { const r = Math.hypot(goal.x - me.x, goal.y - me.y); goal.t = r < goal.d - 1 ? 0 : goal.t + dt; goal.d = Math.min(goal.d, r); if (goal.t > .5) { goal = null; if (trip.length) view('entry'); } } const k = zoneAt(me.x / 1000, me.y / 1000, me.z / 1000 + 1.2); if (k !== here) { enter(k); } if (m > 0) { at = false; const n = nameHere(); if (!pic && $('place').textContent !== n) show(); } }
   eye += (me.z / 1000 + EYE - eye) * Math.min(1, dt * 9); cam.position.set(me.x / 1000, eye, me.y / 1000); cam.rotation.set(pitch, yaw, 0, 'YXZ'); fly(dt);
