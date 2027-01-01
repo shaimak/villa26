@@ -251,7 +251,16 @@ const shared = () => { const q = new URLSearchParams(location.hash.slice(1)), [z
 const LINK = shared(); if (LINK && DESIGNS[LINK.zone]?.list.some(o => o.n === LINK.d)) chosen[LINK.zone] = LINK.d;
 // `first` is the design shown before anybody chooses; a room without a name (`room`) has no buttons: its new daylight pictures simply take over by day
 const design = zone => { const d = DESIGNS[zone]?.list; return !d ? null : d.find(o => o.n === (chosen[zone] ?? DESIGNS[zone].first) && (!o.times || o.times.includes(time))) || d.find(o => o.n === DESIGNS[zone].first && o.times?.includes(time)) || d.find(o => !o.times) || d.find(o => o.n === DESIGNS[zone].first); }, dir = zone => { const c = design(zone); return c?.times ? `${zone}/options/${c.dir || c.n}` : zone; };
-const tex = (zone, name, big, t = time) => again(() => L.picture(`${Z[zone]?.dir || zone}/${t === 'day' ? '' : t + '/'}${big ? '' : 'phone/'}${name}.webp`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; });
+// Large pictures reach the graphics chip in strips, six per frame: in one piece each of them stops the page for about a tenth of a second. Pictures that only sharpen a room (`soft`) also wait until the camera has landed
+const BITS = { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }, STRIP = 1 << 19, moving = () => H.k > 0 && H.k < 1 || H.on && H.f !== H.want; let beat = 0, beatOf = -1, strips = 0;
+async function pace(soft) { for (;;) { if (document.hidden) return; if (!(soft && moving())) { if (beatOf !== beat) { beatOf = beat; strips = 0; } if (strips < 6) { strips++; return; } } await Promise.race([new Promise(requestAnimationFrame), nap(300)]); } }
+async function strip(b, big, soft) {
+  const w = b.width, h = b.height; if (!started || w * h <= 1100000) { if (soft) await pace(soft); return asTex(b, big); }      // before the door opens speed counts, and small ones do no harm
+  const t = new THREE.FramebufferTexture(w, h), at = new THREE.Vector2(), n = Math.max(16, Math.floor(STRIP / w)); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true;
+  try { for (let y = 0; y < h; y += n) { const c = await createImageBitmap(b, 0, y, w, Math.min(n, h - y), BITS); await pace(soft); if (!y) gl.initTexture(t); t.generateMipmaps = y + n >= h; gl.copyTextureToTexture(at.set(0, y), { image: c }, t); c.close(); } } catch (e) { console.warn(e); t.dispose(); return asTex(b, big); } b.close();
+  return t;
+}
+const tex = (zone, name, big, t = time, soft = false) => again(() => L.picture(`${Z[zone]?.dir || zone}/${t === 'day' ? '' : t + '/'}${big ? '' : 'phone/'}${name}.webp`)).then(b => strip(b, big, soft));
 const asTex = (b, big) => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = big ? maxAn : 2; t.needsUpdate = true; gl.initTexture(t); b.close(); return t; }, firstTex = (z, zone, f, tiny) => { z.has.set(f, tiny ? 0 : 1); return tiny ? tiny().then(b => asTex(b)) : tex(zone, f, false, z.time); };
 let busy = 0, done = 0, swaps = 0; const count = p => { tick(1); return p.finally(() => tick(-1)); }, swapping = async p => { swaps++; say(); try { return await p; } finally { swaps--; say(); } };      // swaps: a design you chose is on its way
 const tick = n => { if (n > 0) busy += n; else done -= n; if (done >= busy) busy = done = 0; say(); };
@@ -428,12 +437,12 @@ const ZH = zone => [0, 3.9, 7.5][ZONES[zone].floor];
 // pictures come in three sizes: the first small ones inside the room's file (0), the phone's (1), the computer's (2). work() always fetches what you need most: the room you are in, then what you see from there, then the rest of the house
 const REST = {}; let slots = 0, bringing = 0; const files = z => [...new Set(z.pics.map(p => p.file))], level = (z, f) => z.has?.get(f) ?? 1, fine = (k, v = 1) => !!Z[k]?.root?.parent && files(Z[k]).every(f => level(Z[k], f) >= v), sharp = () => work();
 async function finer(zone, z, f, v) {
-  z.on.add(f); try { const t = await tex(zone, f, v === 2, z.time); if (Z[zone] !== z || !z.root || v === 2 && zone !== here) return t.dispose(); const was_ = level(z, f); swap(z, f, t); z.has.set(f, v); if (!was_ && z.env.length && fine(zone)) { z.rt?.dispose(); z.rt2?.dispose(); shoot(zone); } } catch (e) { console.warn(e); await nap(8000); } finally { z.on.delete(f); }
+  z.on.add(f); try { const t = await tex(zone, f, v === 2, z.time, true); if (Z[zone] !== z || !z.root || v === 2 && zone !== here) return t.dispose(); const was_ = level(z, f); swap(z, f, t); z.has.set(f, v); if (!was_ && z.env.length && fine(zone)) { z.rt?.dispose(); z.rt2?.dispose(); shoot(zone); } } catch (e) { console.warn(e); await nap(8000); } finally { z.on.delete(f); }
 }
 const FR = new THREE.Frustum(), FM = new THREE.Matrix4(); function first(z, l) {      // of these pictures, the one that is in view and nearest
   if (l.length < 2) return l[0]; FR.setFromProjectionMatrix(FM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); let best = 1e9, out; for (const { o, file } of z.pics) if (l.includes(file) && o.visible) { const b = o.userData.box_ ||= new THREE.Box3().setFromObject(o), s = (FR.intersectsBox(b) ? 0 : 60) + b.distanceToPoint(cam.position); if (s < best) { best = s; out = file; } } return out || l[0];
 }
-async function finerSpot(p, d) { p.fine = 1; for (const n of new Set(p.pics.map(q => q[1]))) { const b = await again(() => L.picture(`${d}/${n}.webp`, true)); if (!p.z?.root?.parent) return b.close(); const t = asTex(b, true); for (const [o, k] of p.pics) if (k === n) { const m = o.material, old = m.emissiveMap || m.map; if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old?.dispose(); } } }
+async function finerSpot(p, d) { p.fine = 1; for (const n of new Set(p.pics.map(q => q[1]))) { const b = await again(() => L.picture(`${d}/${n}.webp`, true)); if (!p.z?.root?.parent) return b.close(); const t = await strip(b, true, true); if (!p.z?.root?.parent) return t.dispose(); for (const [o, k] of p.pics) if (k === n) { const m = o.material, old = m.emissiveMap || m.map; if (m.emissiveMap) m.emissiveMap = t; else m.map = t; if (old !== t) old?.dispose(); } } }
 function nextJob() {
   const up = (k, v) => { const z = Z[k]; if (!z?.root?.parent || z.time !== time) return; const f = first(z, files(z).filter(f => !z.on.has(f) && (v === 2 ? f !== 'trees' && level(z, f) < 2 : level(z, f) < 1))); return f && (() => finer(k, z, f, v)); }, bring = k => !bringing && k && (() => { bringing++; return load(k).finally(() => bringing--); });
   if (!here || !Z[here]?.root?.parent) return; const near = here === 'outside' ? ['main', 'lounge', 'service', 'fun', 'servant'] : ['outside', ...ZONES[here].near], missing = l => l.find(k => ZONES[k] && !Z[k] && !(REST[k] > performance.now())); let j;
@@ -790,12 +799,14 @@ addEventListener('keydown', e => { if (!TOUR.on) return; if (e.key === 'Escape')
 // the opening: the camera drifts slowly in front of the villa until somebody chooses
 let filmT = 0; function opening(dt) { if (calm) return; filmT += dt; const k = (1 - Math.cos(filmT * .11)) / 2, x = 5.5 + 4.2 * k, y = 28.2 - 2.6 * k; me.x = x * 1000; me.y = y * 1000; yaw = Math.atan2(-(8 - x), -(16.2 - y)); pitch = .12 + .03 * k; }
 let started = 0, drawn = 0, seen = 0, trip = [], settle = null;
-function begin() { if (started || drawn < 1) return; started = 1; work(); $('open').hidden = true; if (!H.on) { $('bar').hidden = $('rooms').hidden = false; $('when').hidden = have.length < 2; } show(); }
+function begin() { if (started || drawn < 1) return; started = 1; gl.compileAsync(scene, cam).catch(() => {}); work();      // everything the rooms need is made ready before the first one is opened
+  $('open').hidden = true; if (!H.on) { $('bar').hidden = $('rooms').hidden = false; $('when').hidden = have.length < 2; } show(); }
 $('door').onclick = () => { begin(); $(small.matches ? 'all' : 'rooms').focus({ preventScroll: true }); if (calm) return view('entry'); trip = [[8800, 21500], [8800, 17800], [8800, 15300], [8850, 13350], [8950, 12500]]; };       // walks you from the road through the front door
 
 let last = performance.now(), part = 0;
 const turn = (a, b, k) => { const d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); k = Math.min(1, k); yaw += d * k; pitch += (b - pitch) * k; return Math.abs(d); };
 function frame(t) {
+  beat++;
   if (veiled && veiled !== stance()) melt(200);
   const dt = Math.max(0, Math.min(.05, (t - last) / 1000)); last = t; if (keys.has('ArrowLeft')) yaw += 1.6 * dt; if (keys.has('ArrowRight')) yaw -= 1.6 * dt;
   if (TOUR.on) tourStep(dt); else if (!started && drawn === 1) opening(dt);
