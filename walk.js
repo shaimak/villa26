@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from './partitions.js?s=97b9d9cb';
-import * as L from './light.js?s=9e2ea9dc';
+import * as L from './light.js?s=bb800640';
 const LATE = [];      // what may wait until the house stands
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
@@ -199,10 +199,10 @@ const parked = (x, y, z) => PARK && z < 1500 && standing().some(b => within(b, x
 const unzip = f => again(() => L.get(`vehicles/${f}.bin.gz`).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })).then(b => new Uint8Array(b));
 const sums = a => { for (let i = 1; i < a.length; i++) a[i] += a[i - 1]; return a; };
 function lit(q) {      // colour and shade come from the rendered light, reflections from the surroundings; closed-in corners reflect less
-  const { opacity, n, ...o } = q; if (opacity) return new THREE.MeshStandardMaterial({ color: 0, emissive: q.color, emissiveIntensity: .25, roughness: .04, transparent: true, opacity, depthWrite: false, side: 2 });
-  const m = new (o.clearcoat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ ...o, clearcoatRoughness: .03, vertexColors: true }); if (!o.clearcoat) delete m.clearcoatRoughness;
-  m.onBeforeCompile = s => { s.uniforms.glow = PARK.glow; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float open;varying float vOpen;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen=open;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOpen;uniform float glow;').replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=mix(pow((vColor+.055)/1.055,vec3(2.4)),vColor/12.92,vec3(lessThan(vColor,vec3(.04045))))*glow;').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse=vec3(0.);float shut=smoothstep(.02,.75,vOpen);reflectedLight.indirectSpecular*=shut;
+  const { opacity, n, flop = 0, ...o } = q; if (opacity) return new THREE.MeshStandardMaterial({ color: 0, emissive: q.color, emissiveIntensity: .25, roughness: .04, transparent: true, opacity, depthWrite: false, side: 2 });
+  const m = new (o.clearcoat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ ...o, clearcoatRoughness: .03, vertexColors: true }); if (flop) { m.metalness = .92; m.roughness = .26; } if (!o.clearcoat) delete m.clearcoatRoughness;
+  m.onBeforeCompile = s => { s.uniforms.glow = PARK.glow; s.uniforms.uFlop = { value: flop }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float open;varying float vOpen;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen=open;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOpen;uniform float glow;uniform float uFlop;').replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=mix(pow((vColor+.055)/1.055,vec3(2.4)),vColor/12.92,vec3(lessThan(vColor,vec3(.04045))))*glow;if(uFlop>0.){float nv=saturate(dot(normal,normalize(vViewPosition)));totalEmissiveRadiance*=uFlop*mix(.40,1.14,nv*nv*nv);}').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse=vec3(0.);float shut=smoothstep(.02,.75,vOpen);reflectedLight.indirectSpecular*=shut;
 #ifdef USE_CLEARCOAT
 clearcoatSpecularIndirect*=shut;
 #endif`); }; return m;

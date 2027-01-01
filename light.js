@@ -1,5 +1,5 @@
 // Light loading: one small packed file per room first, the sharp pictures after it. Every file has an address with its own number (files.js), and what has arrived once stays on the device, so only what changed is fetched again
-import { FILES, PAKS } from './files.js?s=7102fb53';
+import { FILES, PAKS } from './files.js?s=675b2272';
 const DAY = [], url = p => p + (FILES[p] ? '?s=' + FILES[p][0] : ''), again = async (f, n = 5) => { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i >= n - 1 || e.gone) throw e; await new Promise(r => setTimeout(r, 500 * (i + 1) + Math.random() * 400)); } };
 const store = self.caches ? caches.open('villa26').catch(() => null) : Promise.resolve(null), flying = new Map();
 export const count = { net: 0, kept: 0 }, size = p => FILES[p]?.slice(2);      // width and height, only listed for the phone's pictures
