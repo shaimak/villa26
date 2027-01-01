@@ -241,6 +241,16 @@ const panes = [], seenFrom = {}, mirror = () => {
   const z = Z.outside, base = z?.rt; if (!base) return; if (seenFrom.base !== base) { for (const k in seenFrom) if (k !== 'base') { seenFrom[k].dispose(); delete seenFrom[k]; } seenFrom.base = base; }
   for (const m of panes) { const k = m.userData.spot, e = (k ? seenFrom[k] ||= around(z, SPOTS[k]) : base).texture; if (m.envMap !== e) { m.envMap = e; m.needsUpdate = true; } }
 };
+// two pale stone markers on the carport's back wall, in line with the parking lines on the floor, to aim for in the mirror (owner, 2 Jan 2027). 10 x 80 cm, 2 cm thick, from 50 cm up. Colours follow the light measured on the wall there; the left one catches the tip of the sun
+function markers(o) {
+  for (const x of [.97, 3.585]) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), W = c.width = 64, H = c.height = 512, s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#5f5d55'); s.addColorStop(1, '#504e47'); g.fillStyle = s; g.fillRect(0, 0, W, H);
+    if (x < 2) { const X = v => (v - .92) / .1 * W, Y = h => (1.3 - h) / .8 * H; g.fillStyle = '#e6dfcf'; g.filter = 'blur(2px)'; g.beginPath(); g.moveTo(X(.8), Y(1.05)); g.lineTo(X(1.006), Y(1.05)); g.lineTo(X(.8), Y(1.37)); g.fill(); g.filter = 'none'; }
+    for (let i = 0, r = 7; i < 900; i++) { const n = () => (r = r * 16807 % 2147483647) / 2147483647; g.fillStyle = n() < .5 ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.035)'; g.fillRect(n() * W, n() * H, 1 + n() * 3, 1 + n() * 3); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAn; const face = new THREE.MeshBasicMaterial({ map: t }), side = new THREE.MeshBasicMaterial({ color: '#35342e' }), m = new THREE.Mesh(new THREE.BoxGeometry(.1, .8, .025), [side, side, face, side, face, side]);
+    m.name = 'marker'; m.position.set(x, -.285 + .9, 14.407); o.add(m);
+  }
+}
 // ---------- rooms load when you are near them: sharp pictures where you are, half-size ones next door
 const gltf = new GLTFLoader(), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), Z = {}, doors = [];
 const SHINE = { hard: .3, strip: .3, river: .25, stair: .2 }, TWO = /^(plant|thin|curtain|closed|glow|trees)/, BRIGHT = { led: 10, glow: 3, curtain: 2.2 };
@@ -335,7 +345,7 @@ function load(zone) {
     }
     await Promise.all(jobs); if (Z[zone] === z && CAB && /^(main|lounge|fun)$/.test(zone)) landing(zone, meshes); if (Z[zone] !== z) { (await Promise.all(Object.values(texOf))).forEach(m => m.dispose()); return tick(-1); }      // left the room before it had arrived
     if (zone === 'lounge') for (const o of meshes) if (o.name === 'shell') lidOff(o);
-    await fetchSpots(zone).catch(console.error); if (cj.length) cupboards(z, cj, g.scene); root.add(g.scene); if (zone === 'outside') { sliding(g.scene); dusk(); } if (!fitSpots(zone)) shoot(zone); desk(true); dropScreen(true); if (zone === 'main' && z.time === time) syncPart(); mirror(); apply(); tick(-1); if (z.time !== time || z.dir !== dir(zone)) recolour(zone); work();
+    await fetchSpots(zone).catch(console.error); if (cj.length) cupboards(z, cj, g.scene); root.add(g.scene); if (zone === 'outside') { sliding(g.scene); dusk(); markers(g.scene); } if (!fitSpots(zone)) shoot(zone); desk(true); dropScreen(true); if (zone === 'main' && z.time === time) syncPart(); mirror(); apply(); tick(-1); if (z.time !== time || z.dir !== dir(zone)) recolour(zone); work();
   }).catch(e => { if (Z[zone] !== z) return tick(-1); if (z.root) drop(zone); else delete Z[zone]; REST[zone] = performance.now() + 6000; setTimeout(work, 6100); busy = done = 0; fail(e); setTimeout(() => { if (here === zone) { here = ''; enter(zone); } }, 3000); }); return z.ready;      // room failed: start it over
 }
 // Laminates: a rendered picture cannot hold lines a millimetre or two wide, so the pattern lies over the light as its own repeating picture (tools/laminate.py). Smaller copies for far away keep their contrast, so it still reads from across the room
