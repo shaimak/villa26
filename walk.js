@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { partitions, DESIGN_LIST, LOOK_LIST, LOOK_FIRST } from './partitions.js?s=97b9d9cb';
-import * as L from './light.js?s=bb800640';
+import * as L from './light.js?s=f560e9e2';
 const LATE = [];      // what may wait until the house stands
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, HINT = touch ? 'Drag to look. Tap the floor to walk.' : 'Drag to look. Click the floor to walk, or use the arrow keys.';
 const note = t => { $('load').firstChild.textContent = t; $('msg').textContent = t; }, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = k => k * k * (3 - 2 * k);
@@ -819,6 +819,8 @@ let started = 0, drawn = 0, seen = 0, trip = [], settle = null;
 function begin() { if (started || drawn < 1) return; started = 1; warm().catch(console.warn); work();
   $('open').hidden = true; if (!H.on) { $('bar').hidden = $('rooms').hidden = false; $('when').hidden = have.length < 2; } show(); }
 $('door').onclick = () => { begin(); $(small.matches ? 'all' : 'rooms').focus({ preventScroll: true }); if (calm) return view('entry'); trip = [[8800, 21500], [8800, 17800], [8800, 15300], [8850, 13350], [8950, 12500]]; };       // walks you from the road through the front door
+const parkIn = () => { begin(); if (!PARK) return view('cars'); if (time !== 'day') setTime('day'); trip = []; goal = settle = null; small.matches ? stand(5500, 28200, -285, .28, .12, 'outside') : stand(5500, 28200, -285, .42, .02, 'outside'); at = false; PARK.open = true; show(); };      // straight to the car park from the road, with the list of vehicles open. Also villa26/#cars
+$('parkin').onclick = () => { parkIn(); $('cars').focus({ preventScroll: true }); };
 
 let last = performance.now(), part = 0;
 const turn = (a, b, k) => { const d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); k = Math.min(1, k); yaw += d * k; pitch += (b - pitch) * k; return Math.abs(d); };
@@ -843,7 +845,7 @@ function frame(t) {
   if (pic) return; label(); drawMap(); neighbours(); if (H.k) { dim.visible = false; return drawHouse(); }
   if (riding() && RIDE.k < .002) { picker(); alone(() => { glassWall(); gl.render(scene, cam); }); return; }
   const ready = Z[here]?.root?.parent, part1 = share('outside'); if (!started) { seen = Math.min(1, seen + Math.max(0, part1 - seen) * Math.min(1, dt * 4) + (ready ? dt : 0)); }
-  if (!ready) drawn = 0; else if (drawn < 1 && (started || drawn || seen > .995 && balcony(dt))) { drawn = Math.min(1, drawn + (calm ? 1 : dt / (started ? .8 : 1.8))); } if (drawn === 1 && !started && $('take').hidden) { if (!Z.main?.root?.parent) $('load').firstChild.textContent = 'Loading the rooms'; else { LATE.splice(0).forEach(f => f()); $('wait').hidden = true; $('take').hidden = false; $('door').hidden = location.hash === '#tour'; if (location.hash === '#tour') $('take').firstChild.textContent = 'Start the tour '; const to = location.hash.slice(1); if (VIEWS[to]) { begin(); view(to); } else if (LINK) { begin(); standAt(LINK); } } }      // villa26/#kitchen opens in the kitchen
+  if (!ready) drawn = 0; else if (drawn < 1 && (started || drawn || seen > .995 && balcony(dt))) { drawn = Math.min(1, drawn + (calm ? 1 : dt / (started ? .8 : 1.8))); } if (drawn === 1 && !started && $('take').hidden) { if (!Z.main?.root?.parent) $('load').firstChild.textContent = 'Loading the rooms'; else { LATE.splice(0).forEach(f => f()); $('wait').hidden = true; $('take').hidden = false; $('parkin').hidden = !PARK; $('door').hidden = location.hash === '#tour'; if (location.hash === '#tour') $('take').firstChild.textContent = 'Start the tour '; const to = location.hash.slice(1); if (to === 'cars') parkIn(); else if (VIEWS[to]) { begin(); view(to); } else if (LINK) { begin(); standAt(LINK); } } }      // villa26/#kitchen opens in the kitchen
   if (!started) { const p = seen * .36 + shown() * .04 + share('main') * .6; $('pct').textContent = Math.floor(p * 100 + 1e-6) + '%'; $('line').firstChild.style.transform = `scaleX(${p})`; }      // 100% only when the real house has replaced the drawing
   if (drawn < 1) { gl.clippingPlanes = started ? [] : [plane(0, -1, 0, .3 + seen * 12.5)]; gl.render(ink, cam); gl.clippingPlanes = []; if (!drawn) return; gl.setScissorTest(true); gl.setScissor(0, 0, innerWidth * shown(), innerHeight); }
   dim.visible = false; for (const q of GLASSES) q.o.visible = false; glassWall(); roomMirror(); reflect(Math.max(...[0, 3.9, 7.5].filter(h => h < me.z / 1000 + .4), 0)); dims(); gl.render(scene, cam); gl.setScissorTest(false);
